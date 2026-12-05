@@ -234,18 +234,35 @@ def dirt(x,y):
     return c
 def terrain():
     dma(ART+4096,LAND,9600)
-    h=116
+    profile=rand()&3
+    setv(RIDGE,profile)
+    pad=26+(rand()&15)
+    setv(56,pad)
+    setv(57,239-pad)
+    h=114
     dest=114
     x=0
     while x<240:
-        if (x&15)==0:dest=97+(rand()&31)
+        if (x&15)==0:dest=99+(rand()&31)
         if h<dest:h=h+1
         elif h>dest:h=h-1
-        y=h
+        center=clamp(72-absolute(x-120),0,72)
+        height=h
+        if profile==1:height=h-(center>>1)
+        elif profile==2:height=h+(center>>2)
+        elif profile==3:
+            shoulder=clamp(36-absolute(absolute(x-120)-45),0,36)
+            height=h-(shoulder>>1)
+        # Level both starting pads, tapering into the surrounding slope.
+        edge=x
+        if x>=120:edge=239-x
+        blend=clamp(absolute(edge-pad)-9,0,16)
+        height=114+(((height-114)*blend)>>4)
+        y=height
         while y<160:
             c=dirt(x,y)
-            if y<h+3:c=17
-            if y==h:c=19
+            if y<height+3:c=17
+            if y==height:c=19
             wb(LAND+y*240+x,c)
             y=y+1
         x=x+1
@@ -477,14 +494,13 @@ def newgame():
     if get(93):setv(31,get(96))
     else:setv(96,live)
     terrain()
+    setv(68,floorat(tx(0)))
+    setv(69,floorat(tx(1)))
+    wind=(rand()&31)-15
+    if get(52)==3:wind=(rand()&15)-7
+    setv(32,wind)
     if get(93):setv(31,(live+1013904223)&2147483647)
     setv(93,0)
-    setv(56,32)
-    setv(57,208)
-    setv(68,floorat(32))
-    setv(69,floorat(208))
-    setv(32,(rand()&31)-15)
-    if get(52)==3:setv(32,(rand()&15)-7)
     if (get(52)==2)|(get(52)==3):setv(0,1)
     else:setv(0,7)
     setv(1,0)
@@ -921,11 +937,11 @@ def effect_tick():
         delay=5
     elif w==21:
         impact(x+((rand()&31)-16),y+((rand()&15)-8),8,0)
-        delay=11
+        delay=6
     elif w==23:
         impact(x-k*2,y,4,0)
         if k:impact(x+k*2,y,4,0)
-        delay=5
+        delay=3
     elif w==12:
         pillar(x,y-k*2,3)
         impact(x,y-k*2,0,0)
@@ -1191,35 +1207,41 @@ def hand_has(side,w):
         i=i+1
     return -1
 def cpu_choose():
-    slot=-1
-    err=absolute(get(110))
-    if (get(111)!=0)&(err>24):
-        found=hand_has(1,6)
-        if found>=0:slot=found
-    if slot<0:
-        if (get(111)!=0)&(err<14):
-            found=hand_has(1,11)
-            if found>=0:slot=found
-    if slot<0:
-        if ((rand()&3)==0)&(get(80)==0):
-            found=hand_has(1,31)
-            if found<0:found=hand_has(1,22)
-            if found<0:found=hand_has(1,8)
-            if found<0:found=hand_has(1,12)
-            if found>=0:slot=found
-    if slot<0:
-        best=-1
-        i=0
-        while i<10:
-            w=get(HAND+10+i)
-            if w>=0:
-                if (w!=6)&(w!=11):
-                    peak=wbyte(w,7)
-                    if peak>=best:
-                        best=peak
-                        slot=i
-            i=i+1
-    if slot<0:slot=available_slot(1,0,1)
+    error=absolute(get(110))
+    bracket=get(111)!=0
+    middle=(tx(0)+tx(1))>>1
+    cover=floorat(middle)+10<get(69)
+    best=-999
+    slot=0
+    i=0
+    while i<10:
+        w=get(HAND+10+i)
+        if w>=0:
+            # Rank whole volleys. A pellet's individual score understates a spread.
+            value=18+(wbyte(w,1)>>1)+(rand()&15)
+            if w==11:
+                value=12
+                if bracket&(error<14):value=65
+            elif w==6:
+                value=6
+                if bracket&(error>24)&(get(2)<9):value=56
+            elif (w==5)|(w==14)|(w==24):
+                if (bracket==0)|(error>15):value=value+19
+            elif ((w>=17)&(w<=19))|(w==34):
+                if cover:value=value+22
+            elif (w==2)|(w==3)|(w==21)|(w==26)|(w==28):
+                if error>=14:value=value+16
+            elif wbyte(w,7)==0:
+                value=8+(rand()&15)
+                if (w==12)|(w==13)|(w==25)|(w==33):
+                    if bracket&(error<17)&(get(80)==0):value=48
+                elif (w==8)|(w==31):
+                    if cover:value=37
+            elif bracket&(error<14):value=value+(wbyte(w,7)>>2)
+            if value>best:
+                best=value
+                slot=i
+        i=i+1
     return slot
 def range_next():
     if get(87)==0:
@@ -1340,8 +1362,10 @@ def endvolley():
     if get(22)!=0:setv(18,26)
     if absolute(get(22))>=40:setv(18,34)
     if (get(52)==3)&(get(87)==0):setv(18,14)
-    if (get(1)==1)&(get(54)!=6):
-        setv(110,get(19)-tx(0))
+    if (get(52)==0)&(get(1)==1)&(get(54)!=27)&(get(54)!=32):
+        error=get(OFFSET)
+        if get(CLOSEST)==2147483647:error=get(EXIT_X)-tx(0)
+        setv(110,error)
         setv(111,get(8))
 def fly():
     if get(94)>0:
@@ -1382,14 +1406,21 @@ def cpuplan():
     setv(10,w)
     setv(54,w)
     level=get(27)
-    if ((rand()&3)==0)&(get(MOVES+1)>0)&(get(81)==0):
-        if shove(1,8-((rand()&1)<<4)):
-            setv(MOVES+1,get(MOVES+1)-1)
+    if (get(MOVES+1)>0)&(get(81)==0)&(get(111)!=0):
+        # Change firing position when a ridge or repeated wide miss calls for it.
+        if (absolute(get(110))>26)&((rand()&1)==0):
+            d=-8
+            if floorat(tx(1)+8)+4<floorat(tx(1)-8):d=8
+            if shove(1,d):setv(MOVES+1,get(MOVES+1)-1)
     settle()
     target=tx(0)+((((rand()&31)-16)*(7-level))>>2)
+    if get(111):target=target-clamp(get(110)>>3,-5,5)
     best=99999
     a=18+(rand()&3)
-    if get(111):a=clamp(get(111)-12,12,68)
+    # Always include low trajectories, even after a high previous shot.
+    if (w==27)|(w==32):
+        setv(106,90)
+        return 0
     setv(106,a)
     setv(107,best)
     setv(108,target)
@@ -1417,11 +1448,6 @@ def cpu_row():
     setv(107,best)
     setv(106,a)
     if a>84:
-        if get(111):
-            nudge=get(110)>>3
-            if nudge>8:nudge=8
-            if nudge<-8:nudge=-8
-            setv(8,clamp(get(8)-nudge,8,100))
         setv(9,clamp(get(9)+(((rand()&7)-3)*(7-level)>>1),20,99))
 def shove(who,d):
     x=tx(who)+d
@@ -1677,6 +1703,7 @@ def step(keys,hit):
             setv(18,get(18)-1)
             if get(18)==30:cpuplan()
             if (get(18)<30)&(get(18)>0):cpu_row()
+            if (get(18)<25)&(get(106)>84):setv(18,0)
             if get(18)<=0:fire()
     elif mode==3:fly()
     elif mode==4:
