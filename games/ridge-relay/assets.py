@@ -95,7 +95,8 @@ voices = [
 ]
 roles = list(dict.fromkeys(v[0] for v in voices))
 # New strings live in a separate bank so the existing steering table stays put.
-field_labels = roles + ['OFF RIDGE', 'SHORT', 'LONG', 'ON LINE', 'SELF HIT',
+assert len(roles) <= 40
+field_labels = roles + ['']*(40-len(roles)) + ['OFF RIDGE', 'SHORT', 'LONG', 'ON LINE', 'SELF HIT',
     'MARKS SET', 'GROUND CUT', 'DIRT LAID', 'DUG OUT', 'P1', 'PRACTICE',
     'ROLLING RIDGE', 'CENTER CREST', 'DRY BASIN', 'TWIN BLUFFS',
     'A NEW RIDGE', 'START TITLE', 'HITS', 'TRIES', 'A DRAFT WEAPONS',
@@ -176,10 +177,10 @@ def voice_sample(src, rhythm, weapon):
     offsets, decay, low, high = patterns[rhythm]
     tune = 0.91 + (weapon % 7) * 0.03
     signed = memoryview(src).cast('b')
-    length = min(len(src), max(1000, offsets[-1]+decay+500))
+    length = max(offsets[-1]+decay, min(len(src), max(1000, offsets[-1]+decay+500)))
     result = bytearray(length)
     for i in range(length):
-        bed = signed[i] * (1-i/length) * 0.48
+        bed = signed[i] * (1-i/length) * 0.48 if i < len(src) else 0
         attack = 0
         for start in offsets:
             t = (i-start)/decay

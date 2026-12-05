@@ -92,34 +92,38 @@ PENDING_BEST=929
 RIDGE=930
 LAST_CUE=931
 CUE_GATE=932
+TRACE_ANGLE=933
+TRACE_POWER=934
+TRACE_LABEL_X=936
+TRACE_LABEL_Y=941
 ROLE_BASE=200
-L_OFF=234
-L_SHORT=235
-L_LONG=236
-L_LINE=237
-L_SELF=238
-L_MARKS=239
-L_CUT=240
-L_LAID=241
-L_DUG=242
-L_P1=243
-L_PRACTICE=244
-L_RIDGES=245
-L_TITLEBACK=250
-L_HITS=251
-L_TRIES=252
-L_DRAFT=253
-L_SONG=254
-L_LETTER=255
-L_EDIT=256
-L_CLEAR=257
-L_RANGEOVER=258
-L_SCORE=259
-L_PRACOVER=260
-L_RANGEAIM=261
-L_RANGEFIRE=262
-L_MODEHINT=263
-L_P1WINS=267
+L_OFF=240
+L_SHORT=241
+L_LONG=242
+L_LINE=243
+L_SELF=244
+L_MARKS=245
+L_CUT=246
+L_LAID=247
+L_DUG=248
+L_P1=249
+L_PRACTICE=250
+L_RIDGES=251
+L_TITLEBACK=256
+L_HITS=257
+L_TRIES=258
+L_DRAFT=259
+L_SONG=260
+L_LETTER=261
+L_EDIT=262
+L_CLEAR=263
+L_RANGEOVER=264
+L_SCORE=265
+L_PRACOVER=266
+L_RANGEAIM=267
+L_RANGEFIRE=268
+L_MODEHINT=269
+L_P1WINS=273
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -540,6 +544,7 @@ def newgame():
     setv(53,0)
     setv(54,0)
     clear_floaters()
+    setv(TRACE_ANGLE,-1)
     setv(103,0)
     setv(64,0)
     setv(74,0)
@@ -727,10 +732,16 @@ def spawn_floater(x,y,pts):
     if pts==0:return 0
     slot=0
     i=0
+    x=clamp(x-6,2,200)
     while i<6:
-        if get(FLOATERS+i*4+3)<=0:slot=i
+        base=FLOATERS+i*4
+        if get(base+3)<=0:slot=i
+        elif (get(base)==x)&(get(base+3)>28):
+            pts=pts+get(base+2)
+            slot=i
+            i=6
         i=i+1
-    setv(FLOATERS+slot*4,clamp(x-6,2,200))
+    setv(FLOATERS+slot*4,x)
     setv(FLOATERS+slot*4+1,clamp(y,18,130))
     setv(FLOATERS+slot*4+2,pts)
     setv(FLOATERS+slot*4+3,52)
@@ -1290,6 +1301,12 @@ def kill_shot(i,out):
         return 0
     w=get(54)
     r=wbyte(w,1)
+    if (w==6)&(i<5)&(get(52)==0)&(get(1)==1):
+        dx=x-tx(0)
+        dy=y-(get(68)-6)
+        if dx*dx+dy*dy<get(CLOSEST):
+            setv(TRACE_ANGLE,clamp(get(8)+(i-2)*5,0,180))
+            setv(TRACE_POWER,get(9))
     if (w==6)&(i<5)&(get(103)!=0)&(get(1)==get(128)):
         setv(112+i,x)
         setv(118+i,y)
@@ -1430,6 +1447,18 @@ def cpuplan():
     best=99999
     a=18+(rand()&3)
     # Always include low trajectories, even after a high previous shot.
+    if get(TRACE_ANGLE)>=0:
+        candidate=get(TRACE_ANGLE)
+        p=get(TRACE_POWER)
+        first_launch(1,w,candidate,p)
+        r=0
+        while r==0:r=advance(1,w)
+        dx=(get(11)>>8)-target
+        dy=(get(12)>>8)-(get(68)-4)
+        best=dx*dx+dy*dy
+        setv(8,candidate)
+        setv(9,p)
+        setv(TRACE_ANGLE,-1)
     if (w==27)|(w==32):
         setv(106,90)
         return 0
@@ -1646,7 +1675,9 @@ def step(keys,hit):
         if hit&8:setv(0,get(26))
         return 0
     if mode==6:
-        if hit&8:setv(0,0)
+        if hit&8:
+            setv(45,0)
+            setv(0,0)
         elif hit&2:
             setv(93,1)
             newgame()
@@ -1962,7 +1993,7 @@ def plot_line(x0,y0,x1,y1,c):
     px(x1,y1,c)
 def draw_delta(x,y,d,c):
     y=clamp(y,42,148)
-    x=clamp(x,2,204)
+    x=clamp(x,2,219)
     if d<0:
         glyph(x,y,45,c,1)
         x=x+6
@@ -1976,6 +2007,14 @@ def draw_delta(x,y,d,c):
         x=x+6
         d=d-10
     glyph(x,y,48+d,c,1)
+def trace_color(k,dim):
+    if dim:return 25
+    if k==2:return 31
+    if k>2:return 29
+    return 27
+def trace_index(order):
+    if order&1:return 2-((order+1)>>1)
+    return 2+(order>>1)
 def draw_traces():
     if get(103)==0:return 0
     if get(0)==11:return 0
@@ -1984,24 +2023,48 @@ def draw_traces():
     if trace_fresh()==0:dim=1
     k=0
     while k<5:
-        c=27
-        if k==2:c=31
-        if k>2:c=29
-        if dim:c=25
+        c=trace_color(k,dim)
         n=get(690+k)
         i=1
         while i<n:
             plot_line(get(700+k*40+i-1),get(716+k*40+i-1),get(700+k*40+i),get(716+k*40+i),c)
             i=i+1
-        if get(112+k)>=0:
-            ly=get(118+k)-16+(k-2)*8
-            if k==2:ly=get(118+k)-12
-            else:
-                if absolute(get(112+k)-get(112+2))<16:
-                    if ly>get(118+2)-24:ly=get(118+2)-26
-            if ly<40:ly=40
-            draw_delta(get(112+k)-6,ly,(k-2)*5,c)
         k=k+1
+    # Lay out the centre reading first. Closely spaced landings get separate
+    # rows, with a leader back to the exact endpoint. Scratch is render-only.
+    order=0
+    while order<5:
+        k=trace_index(order)
+        endx=get(112+k)
+        if endx>=0:
+            endy=get(118+k)
+            lx=clamp(endx-6,2,219)
+            ly=clamp(endy-15,90,146)
+            j=0
+            while j<order:
+                if (absolute(get(TRACE_LABEL_X+j)-lx)<20)&(absolute(get(TRACE_LABEL_Y+j)-ly)<10):
+                    ly=ly-10
+                    j=0
+                else:j=j+1
+            setv(TRACE_LABEL_X+order,lx)
+            setv(TRACE_LABEL_Y+order,ly)
+            c=trace_color(k,dim)
+            plot_line(endx,endy,lx+3,ly+7,c)
+        else:setv(TRACE_LABEL_X+order,-100)
+        order=order+1
+    order=0
+    while order<5:
+        lx=get(TRACE_LABEL_X+order)
+        if lx>=0:
+            k=trace_index(order)
+            ly=get(TRACE_LABEL_Y+order)
+            c=trace_color(k,dim)
+            width=13
+            if k==2:width=7
+            if (k==0)|(k==4):width=19
+            rect(lx-1,ly-1,width,9,0)
+            draw_delta(lx,ly,(k-2)*5,c)
+        order=order+1
     return 1
 def draw_stake():
     if get(52)!=3:return 0
@@ -2211,11 +2274,12 @@ def draw(fresh):
         draw_contact()
         if get(102):
             sign=1-get(1)*2
+            if get(5+get(1)*3)>90:sign=-sign
             stamp(ART+851968+w*2048+196+(5-get(102))*225,15,get(100),get(101),sign)
         if get(79):
             k=0
             while k<=16:
-                px(get(77)+(((tx(1-get(1))-get(77))*k)>>4),get(78)+(((get(68+1-get(1))-4-get(78))*k)>>4),col)
+                px(get(77)+(((get(HIT_X)-get(77))*k)>>4),get(78)+(((get(HIT_Y)-get(78))*k)>>4),col)
                 k=k+1
         i=0
         while i<SHOT_COUNT:
@@ -2225,13 +2289,29 @@ def draw(fresh):
                 y=get(b+1)>>8
                 dx=get(b+2)
                 dy=get(b+3)
+                child=get(b+7)
+                tail=rb(ART+47616+w*4)
+                if child:tail=2
                 k=1
-                while k<=rb(ART+47616+w*4):
+                while k<=tail:
                     px(x-((dx*k)>>9),y-((dy*k)>>9),col)
                     k=k+1
-                if get(b+7):
+                if child:
                     px(x,y,col)
                     px(x+1,y,26)
+                    if w==15:
+                        # Grounded fuel flickers upward for its whole burn.
+                        px(x,y-1,col)
+                        if child==2:px(x+1,y-2-((get(b+4)>>2)&1),31)
+                    elif w==16:
+                        px(x,y-1,26)
+                        px(x-1,y,col)
+                    elif (w==9)|(w==30):
+                        px(x,y-1,col)
+                        px(x,y+1,col)
+                        px(x-1,y,26)
+                    elif w==10:px(x-(dx>>7),y-(dy>>7),26)
+                    elif w==33:px(x+1,y+1,col)
                 else:
                     sign=1
                     if dx<0:sign=-1
