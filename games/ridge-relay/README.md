@@ -7,6 +7,11 @@ Each side fires once per volley. The higher score after eight volleys wins. Impa
 
 Before battle, select your weapons from a randomized shop (inspired by Pocket Tanks Weapon Shop). AI selects its own set.
 
+**Gameplay polish**:
+- Floating score popup (+N) that rises and fades on impact
+- Brief screen flash on strong/direct hits
+- Improved tank visuals, projectile trails, and explosion particles
+
 | Control | In play |
 | --- | --- |
 | Left / Right | Lower / raise barrel angle |
