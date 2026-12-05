@@ -26,14 +26,14 @@ Each side fires once per volley. The higher score after ten volleys wins. Impact
 
 | Control | Where |
 | --- | --- |
-| A or Start | Start a one-player match from the title |
-| B | Target practice from the title; hold B and press Left or Right to spend move steps |
-| Arrows | Move the shop cursor; aim and set power in battle |
-| A | Add the highlighted gun, fire, rematch |
-| L / R | CPU level on the title, previous or next gun in battle |
-| Start | Pause |
+| Up / Down | Move the menu highlight |
+| A | Open the highlighted item, add a shop gun, fire, rematch |
+| Start | Back one menu, or pause in a match |
+| Left / Right | CPU level on the level screen; aim in battle |
+| L / R | CPU level, previous or next gun in battle |
+| B | Hold B and press Left or Right to spend move steps |
 | Select | Sound on or off |
-| Right (title) | Swap the music track |
+| Right (how to play) | Swap the music track |
 
 “Switchback Sunset” and a second track are original eight-bar scores for two GBA pulse channels. Weapon shots are the Pocket Tanks samples, down to 8192 Hz and played on the direct-sound channel. Select still mutes both.
 

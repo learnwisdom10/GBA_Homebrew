@@ -837,32 +837,41 @@ def step(keys,hit):
     mode=get(0)
     if hit&4:toggle()
     if mode==0:
-        if hit&768:setv(27,(get(27)+1)&7)
+        if hit&64:setv(45,0)
+        if hit&128:setv(45,1)
         if hit&9:
-            setv(52,0)
-            newgame()
-        if hit&2:
-            setv(52,2)
-            newgame()
-        if hit&16:setv(39,1-get(39))
+            setv(45,get(45)&1)
+            if get(45)==0:setv(0,8)
+            else:setv(0,10)
         return 0
     if mode==8:
-        if hit&768:setv(27,(get(27)+1)&3)
-        if get(27)==3:setv(27,0)
+        if hit&64:setv(45,0)
+        if hit&128:setv(45,1)
+        if hit&1:
+            if get(45)==0:setv(0,9)
+            else:
+                setv(52,2)
+                newgame()
+        if hit&8:setv(0,0)
+        return 0
+    if mode==9:
+        if (hit&16)|(hit&256):setv(27,(get(27)+1)&7)
+        if hit&32:setv(27,(get(27)+7)&7)
+        if hit&512:setv(27,(get(27)+7)&7)
         if hit&1:
             setv(52,0)
             newgame()
-        if hit&2:
-            setv(52,1)
-            newgame()
-        if hit&256:
-            setv(52,2)
-            newgame()
-        if hit&8:setv(0,0)
+        if hit&8:setv(0,8)
+        return 0
+    if mode==10:
         if hit&16:setv(39,1-get(39))
+        if hit&8:setv(0,0)
         return 0
     if mode==7:
         if hit:setv(63,(get(63)+1)&255)
+        if hit&8:
+            setv(0,9)
+            return 0
         if (hit&16)|(hit&256):setv(33,get(33)+1)
         if (hit&32)|(hit&512):setv(33,get(33)-1)
         if hit&128:setv(33,get(33)+10)
@@ -1011,21 +1020,51 @@ def hud():
     label(96,150,L_POWER,25,1)
     number(132,150,get(6+3*who),26)
     glyph(176,150,48+(get(17)>>3),26,1)
+def mark(x,y,on):
+    if on:rect(x,y+2,8,8,31)
 def title():
-    logo(40,2)
-    label(16,46,L_HOWTO,31,1)
-    label(16,56,L_AIMHELP,26,1)
-    label(16,66,L_POWERHELP,26,1)
-    label(16,76,L_GUNHELP,26,1)
-    label(16,90,L_ONE,27,1)
-    label(16,102,L_PRAC,27,1)
-    label(16,114,L_LRLEVEL,27,1)
-    number(80,114,get(27)+1,31)
-    label(16,128,L_SOUND,27,1)
-    label(56,128,L_MUSOFF-get(28),26,1)
-    label(130,128,L_RIGHTSONG,25,1)
-    label(16,142,L_BEST,25,1)
-    number(48,142,load_high(),26)
+    rect(0,0,240,160,0)
+    label(48,28,L_RIDGE,26,2)
+    mark(28,80,get(45)==0)
+    c=26
+    if get(45)==0:c=31
+    label(48,78,L_SOLO,c,2)
+    mark(28,112,get(45)==1)
+    c=26
+    if get(45)==1:c=31
+    label(48,110,L_HOWTO,c,2)
+    label(96,146,L_STARTPLAY,25,1)
+def playmenu():
+    rect(0,0,240,160,0)
+    label(66,16,L_PICK,31,2)
+    mark(8,64,get(45)==0)
+    c=19
+    if get(45)==0:c=31
+    label(24,62,L_ONE,c,2)
+    mark(8,100,get(45)==1)
+    c=29
+    if get(45)==1:c=31
+    label(24,98,L_PRAC,c,2)
+    label(66,142,L_BACK,25,1)
+def levelmenu():
+    rect(0,0,240,160,0)
+    label(102,16,L_CPU,31,2)
+    label(84,48,L_LRLEVEL,25,1)
+    glyph(114,70,48+get(27)+1,31,2)
+    label(60,112,L_SHOPGO,27,1)
+    label(66,138,L_BACK,25,1)
+def helpmenu():
+    rect(0,0,240,160,0)
+    label(60,4,L_HOWTO,31,2)
+    label(16,32,L_AIMHELP,26,1)
+    label(16,46,L_POWERHELP,26,1)
+    label(16,60,L_GUNHELP,26,1)
+    label(16,74,L_FIREHELP,26,1)
+    label(16,88,L_PLAYHINT,26,1)
+    label(16,102,L_ROUNDS,25,1)
+    label(16,118,L_MUSHELP,27,1)
+    label(16,132,L_MUSOFF-get(28),26,1)
+    label(66,148,L_BACK,25,1)
 def shop():
     rect(0,0,240,160,0)
     label(4,2,L_SHOP,31,1)
@@ -1061,17 +1100,15 @@ def shop():
     rect(x,y+22,23,1,27)
     rect(x,y,1,22,27)
     rect(x+22,y,1,22,27)
-    label(4,86,L_WNAME+sel,26,1)
-    label(100,86,L_WDESC+sel,25,1)
-    label(4,98,L_LOADOUT,27,1)
+    label(8,88,L_WNAME+sel,31,1)
+    label(8,100,L_WDESC+sel,25,1)
     i=0
     while i<4:
         slot=get(40+i)
-        if slot>=0:icon(84+i*24,96,slot)
+        if slot>=0:icon(8+i*26,114,slot)
         i=i+1
-    if n==4:label(4,122,L_SHOPGO,31,1)
-    else:label(4,122,L_SHOPHINT2,27,1)
-    label(4,134,L_SHOPHINT1,25,1)
+    if n==4:label(8,142,L_SHOPGO,27,1)
+    else:label(8,142,L_SHOPHINT2,25,1)
 def draw_ghost():
     if get(0)!=1:return 0
     who=get(1)
@@ -1107,9 +1144,12 @@ def ring(x,y,rad,c):
     return 0
 def draw(fresh):
     mode=get(0)
-    if (mode==0)|(mode==7)|(mode==8):
-        dma(LAND,FRAME,9600)
+    if (mode==0)|(mode==7)|(mode==8)|(mode==9)|(mode==10):
+        rect(0,0,240,160,0)
         if mode==0:title()
+        elif mode==8:playmenu()
+        elif mode==9:levelmenu()
+        elif mode==10:helpmenu()
         else:shop()
         return 0
     if fresh:
@@ -1229,6 +1269,7 @@ def main():
     setv(34,0)
     setv(35,0)
     setv(39,0)
+    setv(45,0)
     setv(52,0)
     setv(56,32)
     setv(57,208)
@@ -1263,6 +1304,7 @@ def main():
             who=get(1)
             key=key+(get(5+who*3)<<6)+(get(6+who*3)<<13)+(get(7+who*3)<<20)+get(56+who)+(get(17)<<2)
         if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
+        if (mode==0)|(mode==8):key=key+(get(45)<<8)
         if mode==7:key=key+((get(63)&255)<<8)
         fresh=key!=previous
         redraw=fresh|(mode==3)|(mode==4)|(get(34)>0)|(get(35)>0)
