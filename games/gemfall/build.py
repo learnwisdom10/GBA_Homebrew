@@ -97,46 +97,68 @@ class Function:
                 raise ValueError(ast.dump(s))
 
 
+def native_object(lib, ir):
+    P = C.c_void_p
+    S = C.c_char_p
+    I = C.c_int
+
+    def api(name, ret, *types):
+        f = getattr(lib, "LLVM" + name)
+        f.restype = ret
+        f.argtypes = list(types)
+        return f
+
+    for x in ["TargetInfo", "Target", "TargetMC", "AsmPrinter", "AsmParser"]:
+        api("InitializeARM" + x, None)()
+    ctx = api("ContextCreate", P)()
+    ir_b = ir.encode()
+    buf = api("CreateMemoryBufferWithMemoryRangeCopy", P, S, C.c_size_t, S)(ir_b, len(ir_b), b"game")
+    mod = P()
+    err = S()
+
+    def check(code):
+        if code:
+            raise RuntimeError(err.value)
+
+    check(api("ParseIRInContext", I, P, P, C.POINTER(P), C.POINTER(S))(ctx, buf, C.byref(mod), C.byref(err)))
+    target = P()
+    triple = b"armv4t-none-eabi"
+    check(api("GetTargetFromTriple", I, S, C.POINTER(P), C.POINTER(S))(triple, C.byref(target), C.byref(err)))
+    machine = api("CreateTargetMachine", P, P, S, S, S, I, I, I)(target, triple, b"arm7tdmi", b"", 2, 1, 0)
+    options = api("CreatePassBuilderOptions", P)()
+    res = api("RunPasses", P, P, S, P, P)(mod, b"default<Os>", machine, options)
+    assert not res
+    obj = root / "game.o"
+    check(api("TargetMachineEmitToFile", I, P, P, S, I, C.POINTER(S))(machine, mod, str(obj).encode(), 1, C.byref(err)))
+    data = obj.read_bytes()
+    obj.unlink()
+    return data
+
+
+def llvmlite_object(ir):
+    from llvmlite import binding as llvm
+
+    llvm.initialize_all_targets()
+    llvm.initialize_all_asmprinters()
+    module = llvm.parse_assembly(ir)
+    module.verify()
+    machine = llvm.Target.from_triple(module.triple).create_target_machine(
+        cpu="arm7tdmi", reloc="static"
+    )
+    tuning = llvm.PipelineTuningOptions(speed_level=1)
+    tuning.inlining_threshold = 35
+    pipeline = llvm.create_pass_builder(machine, tuning)
+    pipeline.getModulePassManager().run(module, pipeline)
+    return machine.emit_object(module)
+
+
 ir = 'target triple = "armv4t-none-eabi"\n' + "\n".join("\n".join(Function(n).lines) for n in funcs.values())
-lib = C.CDLL(ctypes.util.find_library("LLVM-15") or "libLLVM.so.15")
-P = C.c_void_p
-S = C.c_char_p
-I = C.c_int
-
-
-def api(name, ret, *types):
-    f = getattr(lib, "LLVM" + name)
-    f.restype = ret
-    f.argtypes = list(types)
-    return f
-
-
-for x in ["TargetInfo", "Target", "TargetMC", "AsmPrinter", "AsmParser"]:
-    api("InitializeARM" + x, None)()
-ctx = api("ContextCreate", P)()
-ir_b = ir.encode()
-buf = api("CreateMemoryBufferWithMemoryRangeCopy", P, S, C.c_size_t, S)(ir_b, len(ir_b), b"game")
-mod = P()
-err = S()
-
-
-def check(code):
-    if code:
-        raise RuntimeError(err.value)
-
-
-check(api("ParseIRInContext", I, P, P, C.POINTER(P), C.POINTER(S))(ctx, buf, C.byref(mod), C.byref(err)))
-target = P()
-triple = b"armv4t-none-eabi"
-check(api("GetTargetFromTriple", I, S, C.POINTER(P), C.POINTER(S))(triple, C.byref(target), C.byref(err)))
-machine = api("CreateTargetMachine", P, P, S, S, S, I, I, I)(target, triple, b"arm7tdmi", b"", 2, 1, 0)
-options = api("CreatePassBuilderOptions", P)()
-res = api("RunPasses", P, P, S, P, P)(mod, b"default<O1>", machine, options)
-assert not res
-obj = root / "game.o"
-check(api("TargetMachineEmitToFile", I, P, P, S, I, C.POINTER(S))(machine, mod, str(obj).encode(), 1, C.byref(err)))
-data = obj.read_bytes()
-obj.unlink()
+try:
+    lib = C.CDLL(ctypes.util.find_library("LLVM-15") or "libLLVM.so.15")
+except OSError:
+    data = llvmlite_object(ir)
+else:
+    data = native_object(lib, ir)
 
 shoff = struct.unpack_from("<I", data, 32)[0]
 size, count, names = struct.unpack_from("<HHH", data, 46)
@@ -174,6 +196,7 @@ for s in sections:
             else:
                 raise RuntimeError(typ)
 entry = next(x[1] for x in symbols if name(strings, x[0]) == "main")
+irq_handler = next(x[1] for x in symbols if name(strings, x[0]) == "vblank_irq")
 logo = bytes.fromhex("24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010464a4af82731ec58c7e83382e3cebf85f4df94ce4b09c194568ac01372a7fc9f844d73a3ca9a615897a327fc039876231dc7610304ae56bf38840040a70efdff52fe036f9530f197fbc08560d68025a963be03014e38e2f9a234ffbb3e0344780090cb88113a9465c07c6387f03cafd625e48b380aac7221d4f807")
 rom = bytearray(192)
 struct.pack_into("<I", rom, 0, 0xEA00002E)
@@ -182,8 +205,9 @@ rom[160:172] = b"GEMFALL     "
 rom[172:176] = b"GFAL"
 rom[176:178] = b"H0"
 rom[178] = 0x96
-rom[189] = (-sum(rom[160:189])) & 255
-rom.extend(struct.pack("<4I", 0xE59FD000, 0xEA000000 + ((base + entry - (0x80000C4 + 8)) // 4), 0x03007E00, 0))
+rom[189] = (-sum(rom[160:189]) - 0x19) & 255
+# main reads the handler address from the last word of the startup block.
+rom.extend(struct.pack("<4I", 0xE59FD000, 0xEA000000 + ((base + entry - (0x80000C4 + 8)) // 4), 0x03007E00, base + irq_handler))
 assert len(rom) == 208
 rom.extend(code)
 assert len(rom) < 65536, len(rom)

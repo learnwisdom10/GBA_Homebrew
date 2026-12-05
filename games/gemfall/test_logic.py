@@ -68,7 +68,7 @@ def check(name, cond):
 
 
 def wipe():
-    for i in range(820):
+    for i in range(game.K_INPUT + (game.INPUT_MASK + 1) * 2):
         game.setv(i, 0)
     game.setv(game.K_RNG, 99)
     game.setv(game.K_SND, 0)
@@ -208,6 +208,89 @@ game.fill_board()
 check("opening has no instant match", game.analyze() == 0)
 game.clear_flags()
 check("opening has a move", game.has_move() == 1)
+
+# The ISR can report several complete presses between drawing updates.
+keyinput = 1023
+
+
+def sample_read(a):
+    if a == game.IO + 304:
+        return keyinput
+    return rh(a)
+
+
+def sample(keys):
+    global keyinput
+    keyinput = keys ^ 1023
+    game.vblank_irq()
+
+
+wipe()
+game.rh = sample_read
+game.setv(game.K_MODE, 0)
+sample(128)  # Down to Blitz.
+sample(0)
+sample(1)
+sample(0)
+game.read_input(game.get(game.K_FRAME))
+check("queued one-frame taps retain order", game.get(game.K_KIND) == 1 and game.get(game.K_MODE) == 3)
+game.advance_clock(3 + 3583)
+check("Blitz has one second left just before one minute", game.get(game.K_TIME) == 1)
+game.advance_clock(3 + 3584)
+check("Blitz expires at one minute", game.get(game.K_TIME) == 0)
+
+wipe()
+game.setv(game.K_KIND, 1)
+game.setv(game.K_TIME, 60)
+game.setv(game.K_ANIM, 3)
+game.setv(game.K_ANIMT, 2)
+game.advance_clock(25)
+game.input_play(8, 8, 0)
+game.advance_clock(625)
+check("Start pauses an active clear", game.get(game.K_MODE) == 4 and game.get(game.K_ANIMT) == 2)
+check("pause freezes the subsecond timer", game.get(game.K_SUB) == 25 * game.VBLANK_UNITS)
+game.update_pause(1)
+game.advance_clock(660)
+check("resume counts only active frames", game.get(game.K_TIME) == 59)
+
+for q in (0, 6, 7):
+    wipe()
+    game.setv(game.K_KIND, 3)
+    game.setv(game.K_QID, q)
+    game.setv(game.K_MENU, 4)
+    game.update_pause(2)
+    check(f"pause returns to quest {q}", game.get(game.K_MODE) == 2 and game.get(game.K_QUEST_MENU) == q)
+    game.update_over(2)
+    check(f"results return to quest {q}", game.get(game.K_MODE) == 2 and game.get(game.K_QUEST_MENU) == q)
+    game.update_quest(2)
+    check(f"quest list returns to Quests on title {q}", game.get(game.K_MODE) == 0 and game.get(game.K_MENU) == 4)
+
+wipe()
+game.setv(game.K_QUEST_MENU, 7)
+game.update_quest(1)
+game.advance_clock(600)
+check("reading Rush's objective costs no time", game.get(game.K_MODE) == 6 and game.get(game.K_TIME) == 45)
+game.update_quest_intro(1)
+game.advance_clock(660)
+check("Rush clock starts when the player confirms", game.get(game.K_MODE) == 3 and game.get(game.K_TIME) == 44)
+
+wipe()
+game.setv(game.K_MODE, 1)
+game.setv(game.K_MENU, 5)
+game.update_help(1)
+game.update_help(1)
+check("tutorial Play starts Classic", game.get(game.K_MODE) == 3 and game.get(game.K_KIND) == 0)
+
+
+def opening(kind, quest, frame):
+    wipe()
+    game.setv(game.K_CLOCK, frame)
+    game.start_run(kind, quest)
+    return tuple(game.cell(x, y) for y in range(8) for x in range(8))
+
+
+check("arcade seed varies with input time", opening(0, -1, 120) != opening(0, -1, 360))
+check("quest seed stays reproducible", opening(3, 2, 120) == opening(3, 2, 360))
 
 print("fails", fails)
 raise SystemExit(fails)

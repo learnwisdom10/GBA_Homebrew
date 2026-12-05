@@ -2,7 +2,7 @@
 
 An original match-3 for the Game Boy Advance. It is not Bejeweled. The rules are written from public descriptions of classic match-3 play (lines of three, cascades, line-of-four and line-of-five specials, L and T specials, timed and relaxed modes, and short trials). No PopCap code, name, or art is included.
 
-Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, and Zen scores, and which quests you have cleared.
+Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy, and Zen scores, and which quests you have cleared.
 
 ## Play
 
@@ -33,12 +33,12 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, and Ze
 | A | Select the gem under the cursor, or put it back. Confirm menus. |
 | B | Put a gem back. Leave a menu. |
 | L or R | Hint. |
-| Start | Pause. A resumes, B quits to the title. |
+| Start | Pause at any point during play. A resumes. B returns to the title or the quest list. |
 | Select | Mute the music. Match sounds keep playing. |
 
 ## Rebuild
 
-Needs Python 3, Pillow, and LLVM 15 (`libLLVM-15.so.1`).
+Needs Python 3, Pillow, and either LLVM 15 (`libLLVM-15.so.1`) or llvmlite with ARM support.
 
 ```sh
 python3 test_logic.py
