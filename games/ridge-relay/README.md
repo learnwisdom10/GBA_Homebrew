@@ -27,7 +27,55 @@ Tracer spends the turn to draw five arcs, labeled `+10 +5 0 -5 -10`. The `0` is 
 The aim ghost is only a hint. It follows the center shell, and it stays short while Tracer is selected so it does not solve the shot for you. It hides while a fresh set of marks is on screen.
 
 ## CPU
-The CPU searches a coarse angle and power grid, then nudges from its last miss. It saves the sniper for a close bracket, spends a tracer when the last miss was wide, and sometimes throws dirt to bury you. Higher levels search finer and nudge less.
+The CPU compares the guns left in its hand against the last volley and the ridge between the tanks. A blocked line favors tunneling, an uncertain bracket favors guidance or spread, and a tight bracket makes Sniper or burial attractive. It can use a Tracer landing angle as a candidate on its next search. All eight levels use the real terrain and wind. Higher levels sample more angles and powers and have less aiming error.
+
+## Reading the ridge
+
+The draft names the terrain. Rolling Ridge keeps the familiar low hills. Center Crest rewards a high arc or a tunneling round. Dry Basin opens a low central lane. Twin Bluffs put a shoulder on each approach. Both tanks start on level pads at the same elevation, equally far from the edges. After a match, A draws a new battlefield and B restores the same land, pads and opening wind with a fresh draft in competitive modes.
+
+During aim, the rack shows a short tactical hint beside the weapon name. The bright underline in the score strip identifies the shooter. Points float above the affected tank, with rapid hits on one tank added together. SHORT and LONG describe where a scoreless impact landed along the line from shooter to target. NEAR MISS uses the closest contact in two dimensions. OFF RIDGE means the volley made no contact. Range counts shell attempts and stake hits separately.
+
+## Weapon field guide
+
+The sounds below are the launch and contact cues. Each uses its original sample with a short, authored attack. Contact marks share shapes across related guns. The expanding blast follows the terrain radius of that hit.
+
+| Gun | When to pick it | What to watch for | Launch / contact |
+| --- | --- | --- | --- |
+| Single Shot | Convert a known firing solution into 40 points | One ball, tight circular crater | Tap / low thump |
+| Big Shot | Catch a target at the edge of your bracket | Heavy ball, wider ring | Low thump / two-part boom |
+| 3 Shot | Bracket a tank with three nearby arcs | Three shells and fan-shaped contacts | Triplet / tap |
+| 5 Shot | Cover a wider angle interval | Five shells with small fan marks | Roll / tick |
+| Jackhammer | Hit the same patch repeatedly | Hammer head hops vertically with paired downward chevrons | Clack / double knock |
+| Heatseeker | Convert a close pass into a hit | Dart bends near the tank, brackets flash at contact | Rising tone / thump |
+| Tracer | Buy an angle reading for a later shell | Five pin trails end in labeled readings | Ping / tick |
+| Pile Driver | Cut progressively deeper below a landing | Drill nose, descending stack of smaller blasts | Thump / roll |
+| Dirt Mover | Open a lane at the far end of the shot | Drill cuts a directional wedge, slash marks at entry | Scrape / scrape |
+| Crazy Ivan | Fill the space near a tank with turning rounds | Thirteen steering warheads, bright split and star-shaped hits | Wobble / roll |
+| Spider | Sweep a target from above and ahead | Three waves of accelerating web strands | Double knock / triplet |
+| Sniper | Cash in an exact direct hit for 75 points | Needle, cross mark and shove on a scoring hit | Snap / clack |
+| Magic Wall | Block a lane or bury a tank | Pillar builds upward in small block flashes | Clack / rising tone |
+| Dirt Slinger | Lay dirt on both sides of contact | A V grows outward with paired fan marks | Scrape / double knock |
+| Zapper | Pass close enough to arc to the target | Beam from trigger point to scored contact, lightning flash | Buzz / snap |
+| Napalm | Keep scoring while fuel burns near a tank | Drops fan out and flicker upward on the slope | Thump / sizzle |
+| Hail Storm | Sustain pressure in a hollow | Staggered bouncing ice pellets with bright edges | Rising tone / roll |
+| Ground Hog | Carry a shot through the face of a ridge | Drill enters the slope, tunnel ends in a slash and blast | Thump / grind |
+| Worm | Sweep sideways under the surface | Winding silhouette, shallow cut and slashed exit | Grind / double knock |
+| Homing Worm | Threaten a tank through earth | Underground course bends toward the target, bracket flash | Wobble / grind |
+| Skipper | Bank over a slope or obstacle | Disc, up to four terrain skips and a V-shaped contact | Clack / ping |
+| Chain React | Cover a patch with delayed hits | A succession of separate rings around the landing | Double knock / double knock |
+| Pineapple | Trigger an area burst by passing close | Airburst throws twenty radial fragments with small star hits | Clack / boom |
+| Firecracker | Walk hits along a horizontal strip | Paired pops move outward from the landing | Snap / double knock |
+| Homing Missile | Cross above the tank to attack vertically | Dart turns downward, chevrons at contact | Rising tone / pitch drop |
+| Dirtball | Bury the opponent in one placement | Clod and block flash mark the new mound | Thump / thump |
+| Tommy Gun | Sweep a narrow bracket with a stream | Twelve muzzle flashes and small pin contacts | Tick / tap |
+| Mountain Mover | Clear ground beside your own muzzle | Local excavation, slash at the cut face | Boom / boom |
+| Scatter | Reach a target beyond the first landing | Five fragments fan upward at impact | Clack / triplet |
+| Cruiser | Follow the surface after first contact | Disc rides along the ground before a V-marked blast | Grind / thump |
+| Super Star | Launch seeking follow-ups from a close pass | Two bright stars split off and emit small seekers | Ping / double knock |
+| Earth Mover | Excavate a large patch at range | Disc opens a broad crater, slashes mark the cut | Scrape / boom |
+| Island | Cut a protective moat around your own position | A circular sequence cuts the ground around the tank | Ping / scrape |
+| Bouncy Dirt | Change how later shells bounce | Droplets lay pink ricochet soil with angled marks | Wobble / clack |
+| Borer | Extend the incoming shot through soil | A straight drill cut follows the entry angle | Grind / roll |
 
 ## Art
 Super Star, Earth Mover, Island, Bouncy Dirt, and Borer have their own 21×21 icons. Both tanks are blitted sprites. The title is an original Ridge Relay wordmark, not the commercial logo.
@@ -42,7 +90,7 @@ The GBA is one 240×160 screen and a digital pad.
 - Range is the manual. The box does not fit a ballistic table.
 - Dirt Mover flies and cuts a wedge where it lands. It no longer erases dirt from the muzzle.
 
-Still worth doing later, and not in this ROM: a painted portrait pass on the tanks, the deluxe weapon packs, and name entry on the SRAM score. The CPU should keep using the real wind. Teaching it to "guess" badly on purpose makes level 8 feel broken rather than mean.
+Still worth doing later, and not in this ROM: a painted portrait pass on the tanks, the deluxe weapon packs, and speaker-level tuning on an original SP. The CPU should keep using the real wind. Teaching it to "guess" badly on purpose makes level 8 feel broken rather than mean.
 
 ## Rebuild
 `standard-assets.zip` holds the indexed standard icons, the old wordmark, the palette, and 18 PCM clips. The build generates the new icons, tanks, wordmark, projectile frames, and launch and impact cues.
@@ -54,4 +102,14 @@ python build.py
 
 The build uses LLVM 15, 17, or 19 with ARM support, or `llvmlite` if that is installed. The cartridge is 1 MiB.
 
-Tested as a build. Physical cartridge testing remains outstanding.
+The game is integer-only code compiled for ARM7TDMI. Indexed drawing, terrain and the cached flight background use EWRAM. Shots and particles use fixed pools of 24 and 12. The 11×11 contact frames fit the spare bytes in each existing weapon frame block. PCM shaping runs during the build. The cartridge plays the finished samples through its existing FIFO.
+
+For the emulator regression, install the mGBA development headers and library, then run the following from this directory. The test drives the cartridge through its menus and plays each of the four modes.
+
+```sh
+cc -O2 test_mgba.c -lmgba -o /tmp/ridge-test
+cp RidgeRelay.gba /tmp/RidgeRelay-test.gba
+/tmp/ridge-test /tmp/RidgeRelay-test.gba
+```
+
+Tested in mGBA 0.10.5. Physical cartridge, SP speaker and human difficulty testing remain outstanding.
