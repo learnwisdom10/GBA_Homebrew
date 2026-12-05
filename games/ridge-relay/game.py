@@ -44,6 +44,20 @@ L_DESC=50
 L_PLAYHINT=58
 L_RND=59
 L_AGAIN=60
+L_PICK=61
+L_ONE=62
+L_TWO=63
+L_PRAC=64
+L_ALLGUNS=65
+L_HOTSEAT=66
+L_NOLINK=67
+L_BACK=68
+L_P2SHOP=69
+L_WNAME=70
+L_WDESC=104
+L_P2=138
+L_P2WINS=139
+NW=34
 L_YOU=16
 L_CPU=17
 L_ANGLE=18
@@ -112,7 +126,7 @@ def glyph(x,y,ch,c,z):
             i=i+1
         j=j+1
 def label(x,y,idx,c,z):
-    p=ART+1792+idx*32
+    p=ART+49152+idx*32
     while rb(p):
         glyph(x,y,rb(p),c,z)
         x=x+6*z
@@ -134,8 +148,10 @@ def number(x,y,v,c):
 def sine(a):
     return rb(ART+256+a)
 def tx(who):
-    if who==0:return 29
-    return 210
+    if who==0:return get(56)
+    return get(57)
+def wbyte(w,f):
+    return rb(ART+47104+w*8+f)
 def ground(x,y):
     if (x<0)|(x>=240)|(y<20)|(y>=160):return 0
     return rb(LAND+y*240+x)>=16
@@ -226,11 +242,11 @@ def save_high(sc):
     wb(SRAM,0xAA)
     wb(SRAM+1,sc&255)
     wb(SRAM+2,(sc>>8)&255)
-# Particle system: 12 particles starting at slot 60. Each uses 6 slots: x,y,vx,vy,life,color
+# Particle system: 12 particles starting at slot 140. Each uses 6 slots: x,y,vx,vy,life,color
 def spawn_particles(x,y,n,kind):
     i=0
     while i<n:
-        base=60+(i*6)
+        base=140+(i*6)
         if get(base+4)<=0:
             setv(base,x<<8)
             setv(base+1,y<<8)
@@ -249,7 +265,7 @@ def spawn_particles(x,y,n,kind):
 def update_particles():
     i=0
     while i<12:
-        base=60+(i*6)
+        base=140+(i*6)
         life=get(base+4)
         if life>0:
             vx=get(base+2)
@@ -266,7 +282,7 @@ def update_particles():
 def draw_particles():
     i=0
     while i<12:
-        base=60+(i*6)
+        base=140+(i*6)
         life=get(base+4)
         if life>0:
             ix=get(base)>>8
@@ -278,8 +294,12 @@ def draw_particles():
         i=i+1
 def newgame():
     terrain()
+    setv(56,32)
+    setv(57,208)
+    setv(17,24)
     setv(32,(rand()&31)-15)
-    setv(0,7)
+    if get(52)==2:setv(0,1)
+    else:setv(0,7)
     setv(1,0)
     setv(2,1)
     setv(3,0)
@@ -287,8 +307,8 @@ def newgame():
     setv(5,45)
     setv(6,72)
     setv(7,0)
-    setv(8,45)
-    setv(9,75)
+    setv(8,50)
+    setv(9,70)
     setv(10,0)
     setv(18,0)
     setv(22,0)
@@ -301,7 +321,9 @@ def newgame():
     setv(36,0)
     setv(37,0)
     setv(38,0)
-    setv(39,0)
+    setv(44,0)
+    setv(53,0)
+    setv(54,0)
     i=0
     while i<8:
         setv(40+i,-1)
@@ -309,7 +331,11 @@ def newgame():
         i=i+1
     i=0
     while i<12:
-        setv(60+(i*6)+4,0)
+        setv(140+(i*6)+4,0)
+        i=i+1
+    i=0
+    while i<6:
+        setv(80+(i<<3)+5,0)
         i=i+1
 def launch(who,a,p):
     sign=1
@@ -327,26 +353,39 @@ def advance(who,weapon):
     setv(12,y)
     wind=get(32)
     setv(13,get(13)+(wind>>2))
-    setv(14,get(14)+34)
-    if weapon==6:
+    beh=wbyte(weapon,0)
+    g=34
+    if beh==25:g=10
+    if beh==14:g=8
+    setv(14,get(14)+g)
+    hm=wbyte(weapon,3)
+    if hm:
+        step=3
+        if hm==2:step=7
         enemy=tx(1-who)
-        if (get(11)>>8)<enemy:setv(13,get(13)+3)
-        else:setv(13,get(13)-3)
+        if (get(11)>>8)<enemy:setv(13,get(13)+step)
+        else:setv(13,get(13)-step)
     age=get(15)+1
     setv(15,age)
     ix=x>>8
     iy=y>>8
-    if (ix<0)|(ix>=240)|(iy>=159)|(age>240):return 2
+    if (ix<0)|(ix>=240)|(iy>=159)|(age>220):return 2
     enemy=tx(1-who)
-    if (absolute(ix-enemy)<6)&(absolute(iy-get(21))<5):return 1
+    if (absolute(ix-enemy)<7)&(absolute(iy-get(21))<6):return 1
     if ground(ix,iy):
-        if (weapon==2)&(get(16)==0)&(get(14)>0):
+        dig=wbyte(weapon,4)
+        if (dig>0)&(get(16)<dig):
+            setv(16,get(16)+1)
+            if (beh==15)|(beh==16):
+                if tx(who)<enemy:setv(13,110)
+                else:setv(13,-110)
+                setv(14,30)
+            else:setv(14,70)
+            return 0
+        if ((beh==17)|(beh==28))&(get(16)==0)&(get(14)>0):
             setv(14,-((get(14)*3)>>2))
             setv(12,(floorat(ix)-2)<<8)
             setv(16,1)
-            return 0
-        if (weapon==4)&(get(16)<5):
-            setv(16,get(16)+1)
             return 0
         return 1
     return 0
@@ -361,58 +400,145 @@ def blast(x,y,r,build):
                 else:wb(LAND+addr,rb(ART+4096+addr))
             i=i+1
         j=j+1
-def resolve(out):
-    x=get(11)>>8
-    y=get(12)>>8
-    w=get(7+3*get(1))
+def addpts(x,y,w):
+    if wbyte(w,5):return 0
+    r=wbyte(w,1)
+    dist=absolute(x-tx(1-get(1)))+(absolute(y-get(21))>>1)
+    pts=clamp(18+r+wbyte(w,7)-dist,0,28)
+    if get(22)+pts>42:pts=42-get(22)
+    if pts<0:pts=0
+    setv(22,get(22)+pts)
+    setv(3+get(1),get(3+get(1))+pts)
+def pillar(x,y,h):
+    j=0
+    while j<h:
+        i=-4
+        while i<=4:
+            xx=x+i
+            yy=y-j
+            if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,dirt(xx,yy))
+            i=i+1
+        j=j+1
+def boom(x,y):
+    w=get(54)
+    beh=wbyte(w,0)
+    r=wbyte(w,1)
+    build=wbyte(w,5)
+    if build==2:pillar(x,y,r+12)
+    else:blast(x,y,r,build)
+    if beh==12:blast(x,y,r+5,0)
+    if beh==18:
+        blast(x-14,y,8,0)
+        blast(x+14,y,8,0)
+    if beh==11:
+        blast(x-16,y,7,0)
+        blast(x+16,y,7,0)
+    if beh==20:
+        blast(x-10,y-6,5,0)
+        blast(x+8,y+6,5,0)
+    if beh==7:
+        blast(x-16,y,6,0)
+        blast(x+16,y,6,0)
+    if beh==10:
+        blast(x-12,y,7,1)
+        blast(x+12,y,7,1)
+    if (beh==2)|(beh==4):
+        blast(x,y-10,6,0)
+        blast(x,y-18,5,0)
+    addpts(x,y,w)
     if get(1)==0:setv(24,x)
     setv(19,x)
     setv(20,y)
-    setv(22,0)
-    if out==1:
-        r=11
-        if w==1:r=19
-        if w==2:r=15
-        if w==4:r=16
-        if w==5:r=17
-        if w==6:r=13
-        if w==7:r=18
-        dist=absolute(x-tx(1-get(1)))+(absolute(y-get(21))>>1)
-        points=clamp(32+r-dist,0,36)
-        if w==3:
-            blast(x-14,y+2,8,0)
-            blast(x+14,y+2,8,0)
-            points=clamp(51-dist,0,31)
-        if w==7:
-            blast(x,y,r+2,0)
-        blast(x,y,r,w==5)
-        setv(3+get(1),get(3+get(1))+points)
-        setv(22,points)
-        setv(35,40)
-        setv(36,points)
-        setv(37,x-8)
-        setv(38,y-10)
-        if points>=20:setv(34,8)
-        # Weapon-specific particle polish
-        kind=0
-        n=6
-        if w==1:kind=1
-        if w==2:kind=3
-        if w==3:kind=4
-        if w==5:kind=2
-        if w==6:kind=5
-        if w==7:kind=3
-        if w==1:n=10
-        if w==7:n=9
-        spawn_particles(x,y,n,kind)
-        if get(3)>load_high():save_high(get(3))
+    pk=0
+    if build:pk=2
+    if beh==12:pk=3
+    spawn_particles(x,y,7,pk)
+def sbase(i):
+    return 80+(i<<3)
+def clear_shots():
+    i=0
+    while i<6:
+        setv(sbase(i)+5,0)
+        i=i+1
+def spawn(x,y,vx,vy,extra,child):
+    i=0
+    while i<6:
+        b=sbase(i)
+        if get(b+5)==0:
+            setv(b,x)
+            setv(b+1,y)
+            setv(b+2,vx)
+            setv(b+3,vy)
+            setv(b+4,0)
+            setv(b+5,1)
+            setv(b+6,extra)
+            setv(b+7,child)
+            return 0
+        i=i+1
+    return 0
+def step_shot(i):
+    b=sbase(i)
+    setv(11,get(b))
+    setv(12,get(b+1))
+    setv(13,get(b+2))
+    setv(14,get(b+3))
+    setv(15,get(b+4))
+    setv(16,get(b+6))
+    r=advance(get(1),get(54))
+    setv(b,get(11))
+    setv(b+1,get(12))
+    setv(b+2,get(13))
+    setv(b+3,get(14))
+    setv(b+4,get(15))
+    setv(b+6,get(16))
+    return r
+def burst(x,y,n):
+    k=0
+    while (k<n)&(k<4):
+        spawn(x<<8,y<<8,((k*40)-60)<<1,-(30+(k*18)),0,1)
+        k=k+1
+def kill_shot(i,out):
+    b=sbase(i)
+    x=get(b)>>8
+    y=get(b+1)>>8
+    child=get(b+7)
+    setv(b+5,0)
+    if out!=1:return 0
+    boom(x,y)
+    if child:return 0
+    beh=wbyte(get(54),0)
+    if (beh==6)|(beh==19)|(beh==26):burst(x,y,wbyte(get(54),2))
+    return 0
+def shots_left():
+    n=0
+    i=0
+    while i<6:
+        if get(sbase(i)+5):n=n+1
+        i=i+1
+    return n
+def endvolley():
     noise(1)
+    setv(35,36)
+    setv(36,get(22))
+    setv(37,get(19)-8)
+    setv(38,get(20)-12)
+    if get(22)>=18:setv(34,8)
+    if get(3)>load_high():save_high(get(3))
     setv(0,4)
-    setv(18,39)
+    setv(18,34)
+def fly():
+    i=0
+    while i<6:
+        if get(sbase(i)+5):
+            r=step_shot(i)
+            if r:kill_shot(i,r)
+        i=i+1
+    if shots_left()==0:endvolley()
 def cpuplan():
     w=get(48+(rand()&3))
     if w<0:w=0
     setv(10,w)
+    setv(54,w)
     target=tx(0)
     err=28-(get(27)*10)
     target=target+((((rand()&31)-16)*err)>>4)
@@ -429,14 +555,50 @@ def cpuplan():
                 best=score
                 setv(8,a)
                 setv(9,p)
-            p=p+5
-        a=a+10
+            p=p+7
+        a=a+12
     spread=3-get(27)
     setv(9,clamp(get(9)+(((rand()&15)-7)*spread),20,99))
+    if (rand()&3)==0:shove(1,8-((rand()&1)<<4))
+def shove(who,d):
+    x=tx(who)+d
+    if x<14:return 0
+    if x>226:return 0
+    if absolute(x-tx(1-who))<26:return 0
+    if who==0:setv(56,x)
+    else:setv(57,x)
+    return 0
 def fire():
     who=get(1)
+    w=get(7+who*3)
+    if w<0:w=0
+    if w>33:w=0
+    setv(54,w)
+    setv(22,0)
     setv(21,floorat(tx(1-who))-4)
-    launch(who,get(5+who*3),get(6+who*3))
+    beh=wbyte(w,0)
+    if (beh==24)|(beh==27):
+        sign=1
+        if who:sign=-1
+        boom(tx(who)+sign*16,floorat(tx(who))-8)
+        endvolley()
+        return 0
+    clear_shots()
+    n=wbyte(w,2)
+    a=get(5+who*3)
+    p=get(6+who*3)
+    if (beh==1)|(beh==13)|(beh==23):
+        k=0
+        while k<n:
+            off=(k-(n>>1))*7
+            pp=p
+            if beh==13:pp=clamp(p-26,22,99)
+            launch(who,clamp(a+off,8,85),pp)
+            spawn(get(11),get(12),get(13),get(14),0,0)
+            k=k+1
+    else:
+        launch(who,a,p)
+        spawn(get(11),get(12),get(13),get(14),0,0)
     setv(0,3)
     noise(0)
 def step(keys,hit):
@@ -445,23 +607,58 @@ def step(keys,hit):
     if mode==0:
         if hit&768:setv(27,(get(27)+1)&3)
         if get(27)==3:setv(27,0)
-        if hit&9:newgame()
+        if hit&9:setv(0,8)
+        if hit&16:setv(39,1-get(39))
+        return 0
+    if mode==8:
+        if hit&768:setv(27,(get(27)+1)&3)
+        if get(27)==3:setv(27,0)
+        if hit&1:
+            setv(52,0)
+            newgame()
+        if hit&2:
+            setv(52,1)
+            newgame()
+        if hit&256:
+            setv(52,2)
+            newgame()
+        if hit&8:setv(0,0)
         if hit&16:setv(39,1-get(39))
         return 0
     if mode==7:
-        if hit&768:setv(33,(get(33)+1)&7)
+        if hit&256:setv(33,get(33)+1)
+        if hit&512:setv(33,get(33)-1)
+        if get(33)<0:setv(33,33)
+        if get(33)>33:setv(33,0)
         if hit&1:
+            base=40
+            if get(53):base=48
             slot=0
-            while (slot<4)&(get(40+slot)>=0):slot=slot+1
-            if slot<4:setv(40+slot,get(33))
+            while (slot<4)&(get(base+slot)>=0):slot=slot+1
+            if slot<4:setv(base+slot,get(33))
             else:
-                i=0
-                while i<4:
-                    setv(48+i,rand()&7)
-                    i=i+1
-                setv(44,0)
-                setv(7,get(40))
-                setv(0,1)
+                if (get(52)==1)&(get(53)==0):
+                    setv(53,1)
+                    setv(33,0)
+                    i=0
+                    while i<4:
+                        setv(48+i,-1)
+                        i=i+1
+                else:
+                    if get(52)==0:
+                        i=0
+                        while i<4:
+                            w=rand()&63
+                            if w>=34:w=w-34
+                            if w>=34:w=w-34
+                            setv(48+i,w)
+                            i=i+1
+                    setv(44,0)
+                    setv(7,get(40))
+                    setv(10,get(48))
+                    setv(17,24)
+                    setv(1,0)
+                    setv(0,1)
         return 0
     if mode==5:
         if hit&8:setv(0,get(26))
@@ -474,40 +671,68 @@ def step(keys,hit):
         setv(0,5)
         return 0
     if mode==1:
-        if (hit&240)|((get(25)&3)==0):
-            delta=((keys>>4)&1)-((keys>>5)&1)
-            power=((keys>>6)&1)-((keys>>7)&1)
-            setv(5,clamp(get(5)+delta,5,85))
-            setv(6,clamp(get(6)+power,20,99))
-        slot=get(44)
-        if hit&256:slot=slot+1
-        if hit&512:slot=slot-1
-        if slot<0:slot=3
-        if slot>3:slot=0
-        setv(44,slot)
-        picked=get(40+slot)
-        if picked<0:picked=0
-        setv(7,picked)
+        who=get(1)
+        if (keys&2)&(get(17)>0):
+            if hit&32:
+                shove(who,-8)
+                setv(17,get(17)-8)
+            if hit&16:
+                shove(who,8)
+                setv(17,get(17)-8)
+        else:
+            if (hit&240)|((get(25)&3)==0):
+                delta=((keys>>4)&1)-((keys>>5)&1)
+                power=((keys>>6)&1)-((keys>>7)&1)
+                setv(5+who*3,clamp(get(5+who*3)+delta,5,85))
+                setv(6+who*3,clamp(get(6+who*3)+power,20,99))
+        if get(52)==2:
+            w=get(7)
+            if hit&256:w=w+1
+            if hit&512:w=w-1
+            if w<0:w=33
+            if w>33:w=0
+            setv(7,w)
+        else:
+            slot=get(44)
+            if hit&256:slot=slot+1
+            if hit&512:slot=slot-1
+            if slot<0:slot=3
+            if slot>3:slot=0
+            setv(44,slot)
+            base=40
+            if who:base=48
+            picked=get(base+slot)
+            if picked<0:picked=0
+            setv(7+who*3,picked)
         if hit&1:fire()
     elif mode==2:
         setv(18,get(18)-1)
         if get(18)==16:cpuplan()
         if get(18)<=0:fire()
-    elif mode==3:
-        out=advance(get(1),get(7+3*get(1)))
-        if out:resolve(out)
+    elif mode==3:fly()
     elif mode==4:
         setv(18,get(18)-1)
         if get(18)<=0:
-            if get(1)==0:
+            if get(52)==2:
+                if get(2)>=10:setv(0,6)
+                else:
+                    setv(2,get(2)+1)
+                    setv(17,24)
+                    setv(1,0)
+                    setv(0,1)
+            elif get(1)==0:
                 setv(1,1)
+                setv(17,24)
                 setv(21,floorat(tx(0))-4)
-                setv(18,46)
-                setv(0,2)
-            elif get(2)==8:setv(0,6)
+                if get(52)==0:
+                    setv(18,40)
+                    setv(0,2)
+                else:setv(0,1)
+            elif get(2)>=10:setv(0,6)
             else:
                 setv(2,get(2)+1)
                 setv(1,0)
+                setv(17,24)
                 setv(0,1)
                 if (rand()&3)==0:setv(32,clamp(get(32)+((rand()&7)-3),-25,25))
     if get(34)>0:setv(34,get(34)-1)
@@ -528,25 +753,28 @@ def hud():
     label(46,3,L_RND,25,1)
     number(66,3,get(2),31)
     glyph(80,3,47,14,1)
-    glyph(88,3,56,25,1)
-    label(100,3,L_CPU,29,1)
-    number(122,3,get(4),26)
+    glyph(88,3,49,25,1)
+    glyph(94,3,48,25,1)
+    foe=L_CPU
+    if get(52)==1:foe=L_P2
+    label(108,3,foe,29,1)
+    number(128,3,get(4),26)
     if get(32)!=0:
-        label(150,3,L_WIND,25,1)
-        if get(32)<0:glyph(176,3,45,26,1)
-        else:glyph(176,3,43,26,1)
-        number(184,3,absolute(get(32)),26)
+        label(156,3,L_WIND,25,1)
+        if get(32)<0:glyph(182,3,45,26,1)
+        else:glyph(182,3,43,26,1)
+        number(190,3,absolute(get(32)),26)
     rect(0,146,240,14,0)
     rect(0,146,240,1,3)
     who=get(1)
     wpn=get(7+3*who)
     if wpn<0:wpn=0
-    if wpn>7:wpn=0
-    label(2,150,L_SHELL+wpn,31,1)
-    label(76,150,L_ANGLE,25,1)
-    number(110,150,get(5+3*who),26)
-    label(134,150,L_POWER,25,1)
-    number(168,150,get(6+3*who),26)
+    if wpn>33:wpn=0
+    label(2,150,L_WNAME+wpn,31,1)
+    label(86,150,L_ANGLE,25,1)
+    number(120,150,get(5+3*who),26)
+    label(142,150,L_POWER,25,1)
+    number(176,150,get(6+3*who),26)
 def title():
     label(54,2,L_RIDGE,26,2)
     panel(4,18,232,138)
@@ -567,13 +795,28 @@ def title():
     label(64,142,L_MUSOFF-get(28),26,1)
     label(140,142,L_BEST,25,1)
     number(168,142,load_high(),26)
+def modes():
+    label(66,4,L_PICK,31,2)
+    panel(8,24,224,120)
+    label(20,32,L_ONE,27,1)
+    label(20,46,L_LRLEVEL,25,1)
+    label(110,46,L_SCOUT+get(27),31,1)
+    label(20,64,L_TWO,27,1)
+    label(20,78,L_HOTSEAT,26,1)
+    label(20,96,L_PRAC,27,1)
+    label(20,110,L_ALLGUNS,26,1)
+    label(20,128,L_NOLINK,25,1)
+    label(20,148,L_BACK,25,1)
 def shop():
     panel(6,6,228,148)
-    label(18,12,L_SHOP,31,1)
+    if get(53):label(18,12,L_P2SHOP,31,1)
+    else:label(18,12,L_SHOP,31,1)
+    base=40
+    if get(53):base=48
     n=0
     i=0
     while i<4:
-        if get(40+i)>=0:n=n+1
+        if get(base+i)>=0:n=n+1
         i=i+1
     glyph(176,12,48+n,26,1)
     glyph(184,12,47,25,1)
@@ -582,22 +825,22 @@ def shop():
     if n==4:label(18,36,L_SHOPGO,27,1)
     else:label(18,36,L_SHOPHINT2,27,1)
     w=get(33)
-    label(18,50,L_SHELL+w,31,2)
-    label(18,70,L_DESC+w,27,1)
+    label(18,50,L_WNAME+w,31,2)
+    label(18,70,L_WDESC+w,27,1)
     label(18,84,L_LOADOUT,25,1)
     i=0
     while i<4:
         y=98+i*12
         glyph(18,y,49+i,25,1)
-        slot=get(40+i)
+        slot=get(base+i)
         if slot<0:label(32,y,L_OPEN,25,1)
-        else:label(32,y,L_SHELL+slot,26,1)
+        else:label(32,y,L_WNAME+slot,26,1)
         i=i+1
 def draw_ghost():
     if get(0)!=1:return 0
-    who=0
-    a=get(5)
-    p=get(6)
+    who=get(1)
+    a=get(5+who*3)
+    p=get(6+who*3)
     ox=get(11)
     oy=get(12)
     ovx=get(13)
@@ -605,7 +848,7 @@ def draw_ghost():
     launch(who,a,p)
     i=0
     while i<18:
-        advance(who,get(7))
+        advance(who,get(7+who*3))
         ix=get(11)>>8
         iy=get(12)>>8
         if (i&2)==0:px(ix,iy,14)
@@ -616,9 +859,10 @@ def draw_ghost():
     setv(14,ovy)
 def draw(fresh):
     mode=get(0)
-    if (mode==0)|(mode==7):
+    if (mode==0)|(mode==7)|(mode==8):
         dma(LAND,FRAME,9600)
         if mode==0:title()
+        elif mode==8:modes()
         else:shop()
         return 0
     if fresh:
@@ -643,34 +887,28 @@ def draw(fresh):
             px(marker,top,31)
             px(marker-1,top-1,31)
             px(marker+1,top-1,31)
-        w=get(7)
+        w=get(7+3*get(1))
         if w<0:w=0
-        if w>7:w=0
-        label(4,17,L_DESC+w,31,1)
+        if w>33:w=0
+        label(4,17,L_WDESC+w,31,1)
         label(4,28,L_PLAYHINT,27,1)
+        glyph(168,28,48+(get(17)>>3),26,1)
     elif mode==2:label(4,17,L_CPUAIM,29,1)
     elif mode==3:
-        x=get(11)>>8
-        y=get(12)>>8
-        dx=get(13)
-        dy=get(14)
-        w=get(7+3*get(1))
-        # Weapon-colored trail polish
-        trail=9
-        if w==1:trail=10
-        if w==6:trail=26
-        if w==7:trail=29
-        i=1
+        w=get(54)
+        col=wbyte(w,6)
+        i=0
         while i<6:
-            px(x-((dx*i)>>9),y-((dy*i)>>9),trail)
-            if (i&1)==0:px(x-((dx*i)>>9)+1,y-((dy*i)>>9),trail+1)
+            b=sbase(i)
+            if get(b+5):
+                x=get(b)>>8
+                y=get(b+1)>>8
+                dx=get(b+2)
+                dy=get(b+3)
+                px(x-(dx>>8),y-(dy>>8),col)
+                rect(x-1,y-1,3,3,31)
+                if y<14:px(x,15,31)
             i=i+1
-        # Projectile core color by weapon
-        core=31
-        if w==6:core=26
-        if w==7:core=29
-        rect(x-1,y-1,3,3,core)
-        if y<14:px(x,15,31)
     elif mode==4:
         x=get(19)
         y=get(20)
@@ -709,10 +947,15 @@ def draw(fresh):
         if get(3)<get(4):
             msg=L_CPUWINS
             x=72
+            if get(52)==1:
+                msg=L_P2WINS
+                x=78
         label(x,38,msg,31,2)
         label(36,68,L_YOU,27,1)
         number(60,68,get(3),26)
-        label(112,68,L_CPU,29,1)
+        foe=L_CPU
+        if get(52)==1:foe=L_P2
+        label(112,68,foe,29,1)
         number(136,68,get(4),26)
         label(90,90,L_REMATCH,26,1)
         label(90,106,L_AGAIN,25,1)
@@ -728,6 +971,9 @@ def main():
     setv(34,0)
     setv(35,0)
     setv(39,0)
+    setv(52,0)
+    setv(56,32)
+    setv(57,208)
     wh(IO,0x0484)
     dma(ART,0x05000000,16)
     wh(IO+132,128)
@@ -747,10 +993,12 @@ def main():
         music()
         mode=get(0)
         key=mode+(get(27)<<3)+(get(28)<<5)+(get(39)<<7)
-        if mode==1:key=key+(get(5)<<6)+(get(6)<<13)+(get(7)<<20)
+        if mode==1:
+            who=get(1)
+            key=key+(get(5+who*3)<<6)+(get(6+who*3)<<13)+(get(7+who*3)<<20)+get(56+who)+(get(17)<<2)
         if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
         fresh=key!=previous
-        redraw=fresh|(mode==0)|(mode==3)|(mode==4)|(mode==7)|(get(34)>0)|(get(35)>0)
+        redraw=fresh|(mode==0)|(mode==3)|(mode==4)|(mode==7)|(mode==8)|(get(34)>0)|(get(35)>0)
         if redraw:
             draw(fresh)
             dst=0x0600a000
