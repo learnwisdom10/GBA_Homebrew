@@ -1,0 +1,475 @@
+# Fixed-point simulation, native-resolution indexed graphics and PSG music.
+# Each integer is signed 32-bit. The build script lowers this subset to ARM.
+IO=67108864
+ART=134283264
+FRAME=33554432
+LAND=33592832
+S=33632000
+def get(i):
+    return rw(S+(i<<2))
+def setv(i,v):
+    ww(S+(i<<2),v)
+def clamp(v,lo,hi):
+    if v<lo:return lo
+    if v>hi:return hi
+    return v
+def absolute(x):
+    if x<0:return -x
+    return x
+def rand():
+    x=(get(31)*1664525+1013904223)&2147483647
+    setv(31,x)
+    return x>>12
+def dma(src,dst,words):
+    ww(IO+212,src)
+    ww(IO+216,dst)
+    ww(IO+220,2147483648+67108864+words)
+def px(x,y,c):
+    if (x>=0)&(x<240)&(y>=0)&(y<160):wb(FRAME+y*240+x,c)
+def rect(x,y,w,h,c):
+    if (x>=0)&(y>=0)&(x+w<=240)&(y+h<=160):
+        row=FRAME+y*240+x
+        pack=c*16843009
+        j=0
+        while j<h:
+            addr=row
+            end=addr+w
+            while ((addr&3)!=0)&(addr<end):
+                wb(addr,c)
+                addr=addr+1
+            while addr+4<=end:
+                ww(addr,pack)
+                addr=addr+4
+            while addr<end:
+                wb(addr,c)
+                addr=addr+1
+            row=row+240
+            j=j+1
+        return 0
+    j=0
+    while j<h:
+        i=0
+        while i<w:
+            px(x+i,y+j,c)
+            i=i+1
+        j=j+1
+def glyph(x,y,ch,c,z):
+    j=0
+    while j<7:
+        mask=rb(ART+512+ch*8+j)
+        i=0
+        while i<5:
+            if mask&(16>>i):
+                if z==1:px(x+i,y+j,c)
+                else:rect(x+(i<<1),y+(j<<1),2,2,c)
+            i=i+1
+        j=j+1
+def label(x,y,idx,c,z):
+    p=ART+1792+idx*24
+    while rb(p):
+        glyph(x,y,rb(p),c,z)
+        x=x+6*z
+        p=p+1
+def number(x,y,v,c):
+    if v>=100:
+        h=0
+        while v>=100:
+            h=h+1
+            v=v-100
+        glyph(x,y,48+h,c,1)
+        x=x+6
+    t=0
+    while v>=10:
+        t=t+1
+        v=v-10
+    glyph(x,y,48+t,c,1)
+    glyph(x+6,y,48+v,c,1)
+def sine(a):
+    return rb(ART+256+a)
+def tx(who):
+    if who==0:return 29
+    return 210
+def ground(x,y):
+    if (x<0)|(x>=240)|(y<20)|(y>=160):return 0
+    return rb(LAND+y*240+x)>=16
+def floorat(x):
+    y=20
+    while (y<159)&(ground(x,y)==0):y=y+1
+    return y
+def dirt(x,y):
+    c=22
+    if ((x*13+y*27+(x^y)*3)&31)<4:c=23
+    if ((x*11+y*17)&63)==3:c=24
+    return c
+def terrain():
+    dma(ART+4096,LAND,9600)
+    h=116
+    dest=114
+    x=0
+    while x<240:
+        if (x&15)==0:dest=97+(rand()&31)
+        if h<dest:h=h+1
+        elif h>dest:h=h-1
+        y=h
+        while y<160:
+            c=dirt(x,y)
+            if y<h+3:c=17
+            if y==h:c=19
+            wb(LAND+y*240+x,c)
+            y=y+1
+        x=x+1
+def tank(who,angle):
+    x=tx(who)
+    y=floorat(x)-4
+    c=27
+    step=1
+    if who:
+        c=29
+        step=-1
+    rect(x-6,y+1,13,3,21)
+    rect(x-5,y,11,2,c)
+    rect(x-3,y-3,7,4,c)
+    i=0
+    while i<9:
+        px(x+step*((sine(90-angle)*i+64)>>7),y-3-((sine(angle)*i+64)>>7),26)
+        i=i+1
+    px(x-4,y+2,25)
+    px(x,y+2,25)
+    px(x+4,y+2,25)
+def music():
+    if get(28)==0:return 0
+    tick=get(29)
+    if tick==0:
+        pos=get(30)
+        addr=ART+45056+pos*4
+        a=rh(addr)
+        b=rh(addr+2)
+        if a:
+            wh(IO+98,25216)
+            wh(IO+100,32768+a)
+        if b:
+            wh(IO+104,29504)
+            wh(IO+108,32768+b)
+        setv(30,(pos+1)&63)
+    tick=tick+1
+    if tick==15:tick=0
+    setv(29,tick)
+def noise(big):
+    wh(IO+120,0x8140)
+    if big:wh(IO+124,0x8045)
+    else:wh(IO+124,0x8023)
+def toggle():
+    setv(28,1-get(28))
+    if get(28):wh(IO+128,0xff77)
+    else:wh(IO+128,0x8877)
+def newgame():
+    terrain()
+    setv(0,1)
+    setv(1,0)
+    setv(2,1)
+    setv(3,0)
+    setv(4,0)
+    setv(5,45)
+    setv(6,72)
+    setv(7,0)
+    setv(8,45)
+    setv(9,75)
+    setv(10,0)
+    setv(18,0)
+    setv(22,0)
+    setv(24,-1)
+    setv(25,0)
+    setv(26,0)
+def launch(who,a,p):
+    sign=1
+    if who:sign=-1
+    setv(11,(tx(who)<<8)+sign*(sine(90-a)*18))
+    setv(12,((floorat(tx(who))-7)<<8)-sine(a)*18)
+    setv(13,sign*((sine(90-a)*p)>>3))
+    setv(14,-((sine(a)*p)>>3))
+    setv(15,0)
+    setv(16,0)
+def advance(who,weapon):
+    x=get(11)+get(13)
+    y=get(12)+get(14)
+    setv(11,x)
+    setv(12,y)
+    setv(14,get(14)+34)
+    age=get(15)+1
+    setv(15,age)
+    ix=x>>8
+    iy=y>>8
+    if (ix<0)|(ix>=240)|(iy>=159)|(age>240):return 2
+    enemy=tx(1-who)
+    # Cache the enemy height for repeated trajectory samples.
+    if (absolute(ix-enemy)<6)&(absolute(iy-get(21))<5):return 1
+    if ground(ix,iy):
+        if (weapon==2)&(get(16)==0)&(get(14)>0):
+            setv(14,-((get(14)*3)>>2))
+            setv(12,(floorat(ix)-2)<<8)
+            setv(16,1)
+            return 0
+        if (weapon==4)&(get(16)<5):
+            setv(16,get(16)+1)
+            return 0
+        return 1
+    return 0
+def blast(x,y,r,build):
+    j=clamp(y-r,20,159)
+    while j<=clamp(y+r,20,159):
+        i=clamp(x-r,0,239)
+        while i<=clamp(x+r,0,239):
+            if (i-x)*(i-x)+(j-y)*(j-y)<=r*r:
+                addr=j*240+i
+                if build:wb(LAND+addr,dirt(i,j))
+                else:wb(LAND+addr,rb(ART+4096+addr))
+            i=i+1
+        j=j+1
+def resolve(out):
+    x=get(11)>>8
+    y=get(12)>>8
+    w=get(7+3*get(1))
+    if get(1)==0:setv(24,x)
+    setv(19,x)
+    setv(20,y)
+    setv(22,0)
+    if out==1:
+        r=11
+        if w==1:r=19
+        if w==2:r=15
+        if w==4:r=16
+        if w==5:r=17
+        dist=absolute(x-tx(1-get(1)))+(absolute(y-get(21))>>1)
+        points=clamp(32+r-dist,0,36)
+        if w==3:
+            blast(x-14,y+2,8,0)
+            blast(x+14,y+2,8,0)
+            points=clamp(51-dist,0,31)
+        blast(x,y,r,w==5)
+        setv(3+get(1),get(3+get(1))+points)
+        setv(22,points)
+    noise(1)
+    setv(0,4)
+    setv(18,39)
+def cpuplan():
+    w=rand()&7
+    if w>5:w=0
+    setv(10,w)
+    target=tx(0)
+    err=20-(get(27)*9)
+    target=target+((((rand()&31)-16)*err)>>4)
+    best=9999
+    a=33+(rand()&7)
+    while a<=78:
+        p=49
+        while p<=98:
+            launch(1,a,p)
+            result=0
+            while result==0:result=advance(1,w)
+            score=absolute((get(11)>>8)-target)+(absolute((get(12)>>8)-get(21))>>2)
+            if score<best:
+                best=score
+                setv(8,a)
+                setv(9,p)
+            p=p+5
+        a=a+10
+    # Scout sometimes under- or over-shoots; Ace keeps the calculated solution.
+    spread=2-get(27)
+    setv(9,clamp(get(9)+(((rand()&15)-7)*spread),20,99))
+def fire():
+    who=get(1)
+    setv(21,floorat(tx(1-who))-4)
+    launch(who,get(5+who*3),get(6+who*3))
+    setv(0,3)
+    noise(0)
+def step(keys,hit):
+    mode=get(0)
+    if hit&4:toggle()
+    if mode==0:
+        if hit&768:setv(27,(get(27)+1)&3)
+        if get(27)==3:setv(27,0)
+        if hit&9:newgame()
+        return 0
+    if mode==5:
+        if hit&8:setv(0,get(26))
+        return 0
+    if mode==6:
+        if hit&9:newgame()
+        return 0
+    if hit&8:
+        setv(26,mode)
+        setv(0,5)
+        return 0
+    if mode==1:
+        if (hit&240)|((get(25)&3)==0):
+            delta=((keys>>4)&1)-((keys>>5)&1)
+            power=((keys>>6)&1)-((keys>>7)&1)
+            setv(5,clamp(get(5)+delta,5,85))
+            setv(6,clamp(get(6)+power,20,99))
+        w=get(7)+((hit>>8)&1)-((hit>>9)&1)
+        if w<0:w=5
+        if w>5:w=0
+        setv(7,w)
+        if hit&1:fire()
+    elif mode==2:
+        setv(18,get(18)-1)
+        if get(18)==16:cpuplan()
+        if get(18)<=0:fire()
+    elif mode==3:
+        out=advance(get(1),get(7+3*get(1)))
+        if out:resolve(out)
+    elif mode==4:
+        setv(18,get(18)-1)
+        if get(18)<=0:
+            if get(1)==0:
+                setv(1,1)
+                setv(21,floorat(tx(0))-4)
+                setv(18,46)
+                setv(0,2)
+            elif get(2)==8:setv(0,6)
+            else:
+                setv(2,get(2)+1)
+                setv(1,0)
+                setv(0,1)
+    setv(25,get(25)+1)
+def panel(x,y,w,h):
+    rect(x,y,w,h,0)
+    rect(x,y,w,1,14)
+    rect(x,y,2,h,27)
+def hud():
+    rect(0,0,240,14,0)
+    rect(0,13,240,1,3)
+    label(4,3,7,27,1)
+    number(26,3,get(3),26)
+    label(77,3,21,25,1)
+    number(112,3,get(2),31)
+    glyph(126,3,47,14,1)
+    glyph(134,3,56,25,1)
+    label(176,3,8,29,1)
+    number(200,3,get(4),26)
+    rect(0,145,240,15,0)
+    who=get(1)
+    label(4,150,11+get(7+3*who),31,1)
+    label(83,150,9,25,1)
+    number(117,150,get(5+3*who),26)
+    label(153,150,10,25,1)
+    number(190,150,get(6+3*who),26)
+def title():
+    panel(12,21,216,63)
+    label(24,30,1,27,1)
+    label(24,45,0,26,2)
+    label(25,67,38,31,1)
+    panel(12,96,216,51)
+    label(24,104,2,26,1)
+    label(24,122,3,25,1)
+    label(135,122,4+get(27),31,1)
+    label(24,135,24,25,1)
+def draw(fresh):
+    mode=get(0)
+    if fresh:
+        dma(LAND,FRAME,9600)
+    else:
+        dma(33633024,FRAME,9600)
+    if mode==0:
+        title()
+        return 0
+    if fresh:
+        tank(0,get(5))
+        tank(1,get(8))
+        hud()
+        if (mode==3)|(mode==4):dma(FRAME,33633024,9600)
+    if mode==1:
+        marker=get(24)
+        if (marker>=0)&(marker<240):
+            top=floorat(marker)-2
+            px(marker,top,31)
+            px(marker-1,top-1,31)
+            px(marker+1,top-1,31)
+        label(4,18,29,26,1)
+        label(4,29,30,27,1)
+    elif mode==2:label(4,18,17,29,1)
+    elif mode==3:
+        x=get(11)>>8
+        y=get(12)>>8
+        dx=get(13)
+        dy=get(14)
+        i=1
+        while i<5:
+            px(x-((dx*i)>>9),y-((dy*i)>>9),9)
+            i=i+1
+        rect(x-1,y-1,3,3,31)
+        if y<14:px(x,15,31)
+    elif mode==4:
+        x=get(19)
+        y=get(20)
+        if (get(18)>22)&(x>=0)&(x<240):
+            k=1+((39-get(18))>>1)
+            i=0
+            while i<8:
+                a=(i&1)*2-1
+                b=((i>>1)&1)*2-1
+                px(x+k*a,y+(k*b>>1),31)
+                px(x+(k*a>>1),y+k*b,9)
+                i=i+1
+        if get(22)>0:
+            label(4,18,33,26,1)
+            number(49,18,get(22),31)
+        else:label(4,18,36,25,1)
+    elif mode==5:
+        panel(44,37,152,83)
+        label(61,46,22,31,2)
+        label(61,70,23,26,1)
+        label(61,84,24,25,1)
+        label(61,101,32-get(28),27,1)
+    elif mode==6:
+        panel(23,38,194,84)
+        msg=27
+        if get(3)>get(4):msg=25
+        if get(3)<get(4):msg=26
+        label(38,48,msg,31,2)
+        label(39,73,7,27,1)
+        number(64,73,get(3),26)
+        label(122,73,8,29,1)
+        number(149,73,get(4),26)
+        label(39,99,28,26,1)
+def main():
+    i=0
+    while i<32:
+        setv(i,0)
+        i=i+1
+    setv(31,78219)
+    setv(27,0)
+    setv(28,1)
+    wh(IO,0x0484)
+    dma(ART,0x05000000,16)
+    wh(IO+132,128)
+    wh(IO+128,0xff77)
+    wh(IO+130,2)
+    wh(IO+96,0)
+    terrain()
+    prev=0
+    page=0
+    previous=-1
+    while 1:
+        keys=(rh(IO+304)^1023)&1023
+        hit=keys&(prev^1023)
+        prev=keys
+        if get(0)==0:rand()
+        step(keys,hit)
+        music()
+        mode=get(0)
+        key=mode+(get(27)<<3)+(get(28)<<5)
+        if mode==1:key=key+(get(5)<<6)+(get(6)<<13)+(get(7)<<20)
+        if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
+        fresh=key!=previous
+        redraw=fresh|(mode==3)|(mode==4)
+        if redraw:
+            draw(fresh)
+            dst=0x0600a000
+            if page:dst=0x06000000
+            dma(FRAME,dst,9600)
+        previous=key
+        while rh(IO+6)>=160:passwait=0
+        while rh(IO+6)<160:passwait=0
+        if redraw:page=1-page
+        wh(IO,0x404+(page<<4))

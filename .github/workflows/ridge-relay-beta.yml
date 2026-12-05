@@ -1,0 +1,25 @@
+name: Publish Ridge Relay beta
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ridge-relay-beta.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: ridge-relay-beta-release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish tested build
+        working-directory: games/ridge-relay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ridge-relay-v0.1.0-beta.1
+        run: |
+          set -eu
+          echo '78287a202ad08b39be6e07565761366f21dd7e7871e1f29b58e50104742adce8  RidgeRelay.gba' | sha256sum -c -
+          echo '2a9b982eb5e600cc3e963d5576c6a0bbcfe09845c88a9f39b6c13249222c42b7  SwitchbackSunset.mp3' | sha256sum -c -
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$TAG" RidgeRelay.gba SwitchbackSunset.mp3 --prerelease --target "$GITHUB_SHA" --title 'Ridge Relay 0.1.0 Beta 1' --notes 'Play eight volleys against the CPU across destructible hills with six weapons, three difficulty levels, and an original soundtrack. Download RidgeRelay.gba to play. Start pauses the match and Select toggles music. Tested through a full match and rematch in GBA.js. Physical GBA testing is pending.'

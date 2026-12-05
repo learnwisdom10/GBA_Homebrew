@@ -1,0 +1,31 @@
+# Ridge Relay
+A single-player artillery game for Game Boy Advance. Open RidgeRelay.gba in a GBA emulator, or copy it to a compatible GBA flash cartridge. No network or second player is needed.
+
+Each side fires once per volley. The higher score after eight volleys wins. Impacts near the opposing tank earn points. A small gold chevron marks where your last shot landed. Hills change when shots hit, so the same angle and power may produce a different result next time.
+
+| Control | In play |
+| --- | --- |
+| Left / Right | Lower / raise barrel angle |
+| Up / Down | Increase / decrease launch power |
+| L / R | Previous / next weapon |
+| A | Fire, or start a rematch from the result screen |
+| Start | Begin, pause, or resume |
+| Select | Toggle the soundtrack while keeping shot effects |
+
+On the title screen either shoulder button cycles Scout, Ranger, and Ace. Scout gives you the largest margin for error. Each rematch generates fresh terrain. Matches stay in memory while powered on. For a longer interruption, use an emulator save state if available.
+
+| Weapon | Effect |
+| --- | --- |
+| Shell | Small, predictable crater |
+| Quake | Wide crater and generous scoring radius |
+| Skipper | Bounces once on a descending terrain impact |
+| Trident | Opens three adjacent craters on impact |
+| Borer | Travels through several steps of earth before detonating |
+| Earthwork | Builds a mound at the point of impact |
+
+“Switchback Sunset” is an original eight-bar score written for two GBA pulse channels. A separate noise channel handles shot and impact effects.
+
+## Rebuild
+Run `python3 build.py` from this directory with Python 3, Pillow and the LLVM 19 shared library with ARM support. The build compiles the integer-only game.py to ARM7TDMI machine code, includes artwork and note data from assets.py, and writes RidgeRelay.gba. The generated ROM has no Python runtime dependency.
+
+The ROM was exercised in the GBA.js software emulator through a complete eight-volley match and a rematch, including CPU turns, weapon changes, difficulty selection, pause, and music switching. Physical cartridge testing remains outstanding.
