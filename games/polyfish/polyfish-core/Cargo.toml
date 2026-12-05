@@ -1,0 +1,8 @@
+[package]
+name = "polyfish-core"
+version = "0.1.0"
+edition = "2021"
+description = "no_std 1v1 Might rules for the Polyfish GBA port"
+license = "MIT"
+
+[dependencies]

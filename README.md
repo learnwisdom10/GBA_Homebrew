@@ -8,6 +8,8 @@ DIY, Agentic Made Game Boy Advance SP Games.
 
 [Gemfall](games/gemfall) is an original match-3. Classic, Blitz, Zen, and eight quests, with flames, stars, and novas. Open `games/gemfall/Gemfall.gba` in an emulator.
 
+[Polyfish](games/polyfish) is 1v1 Might for the GBA: twelve tribes, Tiny and Small maps, and Easy / Normal / Expert opponents. Open `games/polyfish/polyfish-gba.gba` in an emulator.
+
 **Reference for weapons and mechanics:** https://classic.blitwise.com/ptanksdepot.html
 
 ## About
