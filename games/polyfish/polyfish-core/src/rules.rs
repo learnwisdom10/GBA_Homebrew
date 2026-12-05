@@ -646,6 +646,23 @@ fn try_build(state: &mut GameState, uid: u8, structure: Structure) -> bool {
     true
 }
 
+/// True when `uid` may build `structure` on the tile they stand on, including cost.
+pub fn can_build(state: &GameState, uid: usize, structure: Structure) -> bool {
+    if uid >= MAX_UNITS {
+        return false;
+    }
+    let unit = state.units[uid];
+    if !unit.alive || unit.owner != state.current || unit.attacked || unit.kind.has(SK_FLOAT) {
+        return false;
+    }
+    let tile_i = unit.tile as usize;
+    if tile_i >= state.tile_count() || state.tiles[tile_i].owner != state.current {
+        return false;
+    }
+    build_legal(state, tile_i, structure)
+        && state.players[state.current as usize].stars as i32 >= structure.cost()
+}
+
 fn build_legal(state: &GameState, tile: usize, structure: Structure) -> bool {
     let t = &state.tiles[tile];
     let owner = state.current;
