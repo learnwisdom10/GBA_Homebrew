@@ -2,19 +2,169 @@
 from PIL import Image,ImageDraw,ImageFont
 import math,random,struct
 palette=['080e21','111d37','223752','334969','465779','645773','845c70','a36c70','cc846e','efab79','ffd397','fff0bb','24394b','365062','45657a','547a82','2c4c4a','3e6956','64916a','90b476','bcd485','131d32','253245','39484d','52615b','719076','e8efdc','73e3cd','38acac','e99777','de605c','ffdc74']
-labels=['POCKET TANKS','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES SOUND','A OR START','RANGE WON','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','ERASES A WEDGE','SPLITS NEAR FOE','CRAWLS AT THE FOE','TINY HIT BIG SCORE','BUILDS A WALL','THROWS A DIRT BALL','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','SPLITS ON IMPACT','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','FAST BURST OF SIX','HUGE DIRT MOUND','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','WIDER DIRT MOUND','BUILDS AN ISLAND','DIRT THAT BOUNCES','P2','P2 WINS']
-# behavior, radius, count, homing, dig, build, color, score bonus
-# Behaviors follow the Amankumar321/pocket-tanks standard pack plus four extra guns.
+labels=['RIDGE RELAY','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES SOUND','A OR START FOR REMATCH','YOU WIN','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','WEDGE ON IMPACT','THIRTEEN TURNING WARHEADS','THREE WAVES OF WEB STRANDS','TINY HIT BIG SCORE','BUILDS A WALL','BUILDS A V OF DIRT','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','BURSTS NEAR A TANK','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','TWELVE ROUNDS IN A STREAM','CLEARS A HUGE CRATER','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','STRIPS A WIDE AREA','CARVES A MOAT AROUND YOU','DIRT THAT BOUNCES','P2','P2 WINS','BORER','DRILLS ALONG ENTRY ANGLE','A PICK   B RANDOM DRAFT','MOVES','B TITLE SCREEN','SHOT COMPLETE','HAND THE SP OVER','PRESS A TO AIM','BURIED','A DIGS OUT','STALE MARKS','AT POWER','RANGE','HIT THE STAKE','NICE HIT','TWO PLAYERS']
+# Behavior, crater radius, count, guidance, skips, material, color, peak points.
 guns=[
-(0,10,1,0,0,0,26,0),(0,16,1,0,0,0,29,2),(1,8,3,0,0,0,27,0),(1,8,5,0,0,0,27,0),
-(2,7,1,0,4,0,31,0),(3,14,1,1,0,0,26,2),(1,0,5,0,0,0,31,0),(4,8,6,0,0,0,25,2),
-(5,18,1,0,0,0,22,0),(6,6,5,0,0,0,29,0),(7,6,4,0,0,0,25,0),(8,1,1,0,0,0,26,16),
-(9,14,1,0,0,2,15,0),(10,8,1,0,0,1,22,0),(11,6,1,0,0,0,31,0),(12,6,6,0,0,0,29,2),
-(13,5,5,0,0,0,26,0),(14,10,1,0,8,0,23,0),(15,8,1,0,10,0,25,0),(16,8,1,2,8,0,27,2),
-(17,9,1,0,4,0,26,0),(18,7,4,0,0,0,29,2),(19,12,4,0,0,0,31,0),(20,4,5,0,0,0,31,0),
-(21,12,1,2,0,0,29,4),(22,12,1,0,0,1,22,0),(23,3,6,0,0,0,25,0),(24,26,1,0,0,1,23,0),
-(26,6,5,0,0,0,29,0),(25,12,1,0,0,0,27,0),(26,12,2,0,0,0,31,2),(24,20,1,0,0,1,22,0),
-(27,18,1,0,0,1,17,0),(28,12,1,0,0,1,22,0)]
+    (0, 10, 1, 0, 0, 0, 220, 60),  # SINGLE SHOT
+    (0, 16, 1, 0, 0, 0, 221, 30),  # BIG SHOT
+    (1, 8, 3, 0, 0, 0, 222, 20),  # 3 SHOT
+    (1, 8, 5, 0, 0, 0, 223, 20),  # 5 SHOT
+    (2, 7, 1, 0, 4, 0, 224, 10),  # JACKHAMMER
+    (3, 14, 1, 1, 0, 0, 225, 40),  # HEATSEEKER
+    (1, 0, 5, 0, 0, 0, 226, 0),  # TRACER
+    (4, 8, 6, 0, 0, 0, 227, 20),  # PILE DRIVER
+    (5, 18, 1, 0, 0, 0, 228, 0),  # DIRT MOVER
+    (6, 6, 5, 0, 0, 0, 229, 20),  # CRAZY IVAN
+    (7, 6, 4, 0, 0, 0, 230, 20),  # SPIDER
+    (8, 1, 1, 0, 0, 0, 231, 100),  # SNIPER
+    (9, 14, 1, 0, 0, 2, 232, 0),  # MAGIC WALL
+    (10, 8, 1, 0, 0, 1, 233, 0),  # DIRT SLINGER
+    (11, 6, 1, 0, 0, 0, 234, 40),  # ZAPPER
+    (12, 6, 6, 0, 0, 0, 235, 3),  # NAPALM
+    (13, 5, 5, 0, 0, 0, 236, 3),  # HAIL STORM
+    (14, 10, 1, 0, 8, 0, 237, 50),  # GROUND HOG
+    (15, 8, 1, 0, 10, 0, 238, 50),  # WORM
+    (16, 8, 1, 2, 8, 0, 239, 30),  # HOMING WORM
+    (17, 9, 1, 0, 4, 0, 240, 40),  # SKIPPER
+    (18, 7, 4, 0, 0, 0, 241, 20),  # CHAIN REACT
+    (19, 12, 4, 0, 0, 0, 242, 30),  # PINEAPPLE
+    (20, 4, 5, 0, 0, 0, 243, 5),  # FIRECRACKER
+    (21, 12, 1, 2, 0, 0, 244, 20),  # HOMING MISS
+    (22, 12, 1, 0, 0, 1, 245, 0),  # DIRTBALL
+    (23, 3, 12, 0, 0, 0, 246, 20),  # TOMMY GUN
+    (24, 26, 1, 0, 0, 0, 247, 0),  # MTN MOVER
+    (26, 6, 5, 0, 0, 0, 248, 10),  # SCATTER
+    (25, 12, 1, 0, 0, 0, 249, 60),  # CRUISER
+    (30, 12, 2, 0, 0, 0, 250, 30),  # SUPER STAR
+    (24, 20, 1, 0, 0, 0, 251, 0),  # EARTH MOVER
+    (27, 18, 1, 0, 0, 1, 252, 0),  # ISLAND
+    (28, 12, 1, 0, 0, 3, 253, 0),  # BOUNCY DIRT
+    (29, 8, 1, 0, 0, 0, 254, 30),  # BORER
+]
+# Projectile silhouette, exhaust length, muzzle rays, impact rays, debris speed.
+# Tuples are in shop order. Ray counts are authored so related guns share a
+# visual vocabulary while their burst envelopes and silhouettes stay distinct.
+effects=[
+ ('ball',3,5,8,3), ('ball',5,8,12,6), ('ball',2,3,6,3), ('ball',2,5,5,2),
+ ('hammer',4,4,4,5), ('dart',5,3,8,4), ('pin',7,5,3,1), ('drill',4,4,7,5),
+ ('drill',2,6,3,2), ('star',4,7,9,6), ('star',3,6,8,3), ('pin',7,2,4,6),
+ ('brick',2,4,4,2), ('grit',3,5,3,3), ('spark',4,3,7,5), ('drop',4,6,5,3),
+ ('grit',3,4,10,5), ('drill',3,3,6,3), ('worm',4,4,5,3), ('worm',5,5,6,4),
+ ('disc',3,4,5,4), ('ball',4,6,9,5), ('grit',4,5,12,6), ('spark',3,4,6,4),
+ ('dart',6,4,8,4), ('grit',2,5,7,2), ('pin',5,3,4,3), ('ball',6,7,14,6),
+ ('grit',4,5,5,4), ('disc',4,4,8,4), ('star',6,8,10,6), ('disc',5,6,12,6),
+ ('brick',3,4,6,2), ('drop',3,5,7,4), ('drill',5,3,5,5)]
+def weapon_frames(put):
+    shapes={'ball':[(2,1),(4,1),(5,2),(5,4),(4,5),(2,5),(1,4),(1,2)],
+            'dart':[(0,1),(3,2),(6,3),(2,5),(2,4),(0,5)],
+            'pin':[(1,3),(5,2),(6,3),(3,4)],
+            'brick':[(1,1),(5,1),(5,5),(1,5)],
+            'drill':[(0,1),(3,1),(6,3),(3,5),(0,5),(2,3)],
+            'grit':[(1,1),(4,0),(6,3),(4,5),(1,4)],
+            'drop':[(0,1),(3,2),(5,3),(5,5),(2,5),(1,4)],
+            'worm':[(0,4),(2,2),(4,3),(5,1),(6,2),(4,5),(2,4),(1,5)],
+            'disc':[(0,3),(2,2),(5,2),(6,3),(4,4),(1,4)],
+            'spark':[(0,3),(3,2),(4,0),(4,2),(6,3),(4,4),(2,6),(2,4)],
+            'hammer':[(0,1),(3,1),(3,2),(6,2),(6,4),(3,4),(3,5),(0,5)],
+            'star':[(3,0),(4,2),(6,2),(5,4),(5,6),(3,5),(1,6),(1,4),(0,2),(2,2)]}
+    for w,(shape,tail,muzzle,rays,speed) in enumerate(effects):
+        base=0xd0000+w*2048
+        color=220+w
+        put(0xba00+4*w,bytes((tail,muzzle,rays,speed)))
+        for t in range(4):
+            im=Image.new('L',(7,7))
+            draw=ImageDraw.Draw(im)
+            draw.polygon(shapes[shape],fill=color)
+            draw.point((2+t%3,2+t//2),fill=26)
+            put(base+t*49,im.tobytes())
+        for t in range(6):
+            im=Image.new('L',(15,15))
+            draw=ImageDraw.Draw(im)
+            for i in range(muzzle):
+                angle=(i/muzzle-0.5)*2.4
+                length=(6-t/2)*(1 if i%2==0 else .7)
+                draw.line((7,7,7+math.cos(angle)*length,7+math.sin(angle)*length),fill=color)
+            draw.point((8,7),fill=31)
+            put(base+196+t*225,im.tobytes())
+def extra_art(put, patterns):
+    # Original GBA art for the five guns that had no icon, both tanks, and the title.
+    # Lives at 0xA0000, after the PCM cues and before the projectile frames.
+    def icon_super():
+        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
+        d.polygon([(10,1),(13,7),(20,8),(14,13),(16,20),(10,15),(4,20),(7,13),(1,8),(8,7)], fill=31)
+        d.polygon([(10,5),(12,8),(15,9),(12,11),(13,15),(10,13),(7,15),(8,11),(5,9),(8,8)], fill=11)
+        return im
+    def icon_earth():
+        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
+        d.polygon([(1,16),(5,9),(10,13),(15,7),(20,16)], fill=19)
+        d.polygon([(2,16),(6,11),(10,14),(14,10),(19,16)], fill=22)
+        d.rectangle((1,16,19,19), fill=18)
+        d.point((6,12), fill=20)
+        d.point((15,11), fill=20)
+        return im
+    def icon_island():
+        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
+        d.ellipse((2,6,18,18), fill=28)
+        d.ellipse((5,8,15,16), fill=19)
+        d.polygon([(8,8),(10,3),(12,8)], fill=18)
+        d.rectangle((9,8,11,12), fill=17)
+        return im
+    def icon_bouncy():
+        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
+        for x,y,c in ((4,5,29),(11,4,31),(16,8,30),(6,12,11),(13,13,29),(8,17,30),(16,16,11)):
+            d.ellipse((x,y,x+4,y+4), fill=c)
+        return im
+    def icon_borer():
+        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
+        d.polygon([(2,10),(14,6),(14,14)], fill=25)
+        d.polygon([(8,8),(18,10),(8,12)], fill=26)
+        d.rectangle((4,9,10,11), fill=28)
+        d.point((16,10), fill=31)
+        return im
+    blob=b''.join(im.tobytes() for im in (icon_super(),icon_earth(),icon_island(),icon_bouncy(),icon_borer()))
+    if len(blob)!=5*441:raise SystemExit('extra icons')
+    put(0xA0000, blob)
+    def tank_sprite(body, glass):
+        im=Image.new('L',(28,16)); d=ImageDraw.Draw(im)
+        d.rectangle((1,11,26,14), fill=21)
+        d.rectangle((3,7,24,12), fill=body)
+        d.polygon([(7,7),(10,3),(20,3),(22,7)], fill=body)
+        d.rectangle((11,4,18,7), fill=glass)
+        d.rectangle((4,8,23,9), fill=26)
+        for x in (4,10,16,21):
+            d.rectangle((x,12,x+3,15), fill=25)
+            d.point((x+1,13), fill=11)
+        d.point((24,8), fill=31)
+        return im.tobytes()
+    tanks=tank_sprite(27,11)+tank_sprite(29,31)
+    if len(tanks)!=2*28*16:raise SystemExit('tanks')
+    put(0xA0000+5*441, tanks)
+    wm=Image.new('L',(160,40))
+    d=ImageDraw.Draw(wm)
+    d.polygon([(0,32),(16,20),(34,28),(52,14),(74,26),(96,16),(118,27),(138,18),(159,26),(159,39),(0,39)], fill=18)
+    d.polygon([(0,34),(22,26),(44,32),(66,22),(90,31),(116,24),(140,33),(159,28),(159,39),(0,39)], fill=20)
+    glyphs={}
+    letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    for i,ch in enumerate(letters):
+        glyphs[ch]=patterns[i]
+    text='RIDGE RELAY'
+    scale=2
+    x=8
+    for ch in text:
+        if ch==' ':
+            x=x+8
+            continue
+        pat=glyphs[ch]
+        rows=bytes.fromhex(pat)
+        for j,mask in enumerate(rows):
+            bit=0
+            while bit<5:
+                if mask&(16>>bit):
+                    d.rectangle((x+bit*scale,4+j*scale,x+bit*scale+scale-1,4+j*scale+scale-1), fill=31)
+                    d.point((x+bit*scale+1,5+j*scale+1), fill=11)
+                bit=bit+1
+        x=x+6*scale
+    put(0xA0000+5*441+2*28*16, wm.tobytes())
 def assets():
     b=bytearray()
     def put(offset,data):
@@ -61,116 +211,53 @@ def assets():
             arrangement.extend(struct.pack('<HH',reg(n),reg([bass,0,bass+7,0,bass+12,0,bass+7,0][i])))
     put(0xb400,arrangement)
     raw=bytes(v for row in guns for v in row)
-    if len(raw)!=34*8:raise SystemExit('gun table')
+    if len(raw)!=35*8:raise SystemExit('gun table')
     put(0xB800,raw)
-    # Standard-pack weapon icons (21x21) and the title wordmark.
-    # Near-black is index 0 so it drops out. Other colors live at palette 32+.
-    import os
-    from PIL import Image as PILImage
-    icon_names=['Single_Shot','Big_Shot','3_Shot','5_Shot','Jackhammer','Heatseeker','Tracer','Pile_Driver','Dirt_Mover','Crazy_Ivan','Spider','Sniper_Rifle','Magic_Wall','Dirt_Slinger','Zapper','Napalm','Hail_Storm','Ground_Hog','Worm','Homing_Worm','Skipper','Chain_Reaction','Pineapple','Firecracker','Homing_Missile','Dirtball','Tommy_Gun','Mountain_Mover','Scatter_Shot','Cruiser']
-    icon_root='/tmp/pocket-tanks/client/public/assets/images/logos/standard'
-    def is_bg(rgb):
-        return rgb[0]<16 and rgb[1]<16 and rgb[2]<16
-    icons=[]
-    samples=[]
-    for name in icon_names:
-        im=PILImage.open(os.path.join(icon_root,name+'.webp')).convert('RGB')
-        if im.size!=(21,21):im=im.resize((21,21), PILImage.NEAREST)
-        icons.append(im)
-        for p in im.getdata():
-            if not is_bg(p):samples.append(p)
-    logo=PILImage.open('/tmp/pocket-tanks/client/public/assets/images/logo.png').convert('RGB')
-    px=logo.load();w0,h0=logo.size
-    x0,y0,x1,y1=w0,h0,0,0
-    for yy in range(h0):
-        for xx in range(w0):
-            if not is_bg(px[xx,yy]):
-                if xx<x0:x0=xx
-                if yy<y0:y0=yy
-                if xx>x1:x1=xx
-                if yy>y1:y1=yy
-    logo=logo.crop((x0,y0,x1+1,y1+1)).resize((160,40), PILImage.LANCZOS)
-    for p in logo.getdata():
-        if not is_bg(p):samples.append(p)
-    sw=128
-    sh=(len(samples)+sw-1)//sw
-    sheet=PILImage.new('RGB',(sw,sh))
-    sheet.putdata(samples+[(0,0,0)]*(sw*sh-len(samples)))
-    reduced=sheet.quantize(colors=192, method=PILImage.FASTOCTREE).convert('RGB')
-    used=[]
-    seen=set()
-    for p in reduced.getdata():
-        if p not in seen and not is_bg(p):
-            seen.add(p); used.append(p)
-        if len(used)==192:break
-    def classify(rgb):
-        if is_bg(rgb):return 0
-        r,g,b=rgb
-        best=0; bd=1<<30
-        for i,c in enumerate(used):
-            d=(r-c[0])*(r-c[0])+(g-c[1])*(g-c[1])+(b-c[2])*(b-c[2])
-            if d<bd:
-                bd=d; best=i
-                if d==0:break
-        return 32+best
-    icon_bytes=bytearray()
-    for im in icons:
-        for p in im.getdata():icon_bytes.append(classify(p))
-    logo_bytes=bytearray(classify(p) for p in logo.getdata())
-    put(0x30000,icon_bytes)
-    put(0x30000+len(icon_bytes),logo_bytes)
-    pal=bytearray(512)
-    for i,c in enumerate(palette):
-        pal[i*2:i*2+2]=struct.pack('<H',(int(c[:2],16)>>3)|((int(c[2:4],16)>>3)<<5)|((int(c[4:],16)>>3)<<10))
-    for i,c in enumerate(used):
-        pal[(32+i)*2:(32+i)*2+2]=struct.pack('<H',(c[0]>>3)|((c[1]>>3)<<5)|((c[2]>>3)<<10))
-    put(0x2F000,pal)
-    # Pocket Tanks weapon samples, 8192 Hz signed 8-bit, played by DMA on FIFO A.
-    import os,wave,subprocess
-    root='/tmp/pocket-tanks/client/public/assets/sounds/others'
-    clips=[
-        ('launch.mp3',0.42),('expshort.wav',0.55),('expmedium.wav',0.72),('explong.wav',0.85),
-        ('exphuge.wav',0.90),('firecracker.wav',0.70),('napalm.wav',0.80),('homingmissile.wav',0.33),
-        ('laser1.wav',0.17),('magicbeans_grow.wav',0.70),('rocks_1.wav',0.48),('rubberbullet.wav',0.31),
-        ('rocket.wav',0.48),('bigpop.wav',0.42),('tick.wav',0.02),('hailstorm.wav',0.60),
-        ('rungun.wav',0.48),('clusterbombs_exp.wav',0.46)]
-    def s16_from(path,seconds):
-        if path.endswith('.mp3'):
-            raw=subprocess.check_output(['ffmpeg','-v','error','-i',path,'-ac','1','-ar','8192','-f','s16le','-acodec','pcm_s16le','pipe:1'])
-            n=min(len(raw)//2,int(seconds*8192))
-            return list(struct.unpack('<'+'h'*n, raw[:n*2]))
-        w=wave.open(path)
-        ch=w.getnchannels(); sw=w.getsampwidth(); rate=w.getframerate()
-        frames=w.readframes(w.getnframes()); w.close()
-        vals=[]
-        step=sw*ch
-        for i in range(0,len(frames)-step+1,step):
-            if sw==1:v=(frames[i]-128)<<8
-            else:v=struct.unpack_from('<h',frames,i)[0]
-            vals.append(v)
-        if not vals:return []
-        out_n=max(1,len(vals)*8192//rate)
-        out_n=min(out_n,int(seconds*8192))
-        picked=[]
-        for i in range(out_n):
-            picked.append(vals[i*rate//8192])
-        return picked
-    blob=bytearray(); entries=[]; cursor=0xE000+len(clips)*8
-    if cursor&3:cursor=(cursor+3)&~3
-    for name,seconds in clips:
-        vals=s16_from(os.path.join(root,name),seconds)
-        peak=max(1,max(abs(v) for v in vals)) if vals else 1
-        pcm=bytearray()
-        for v in vals:
-            s=(v*120)//peak
-            if s>127:s=127
-            if s<-128:s=-128
-            pcm.append(s&255)
-        while len(pcm)&3:pcm.append(0)
-        entries.append((cursor,len(pcm)))
-        blob+=pcm+bytes(2048)
-        cursor+=len(pcm)+2048
-    table=b''.join(struct.pack('<II',off,ln) for off,ln in entries)
-    put(0xE000,table)
-    put(0xE000+len(table),blob)
+    from pathlib import Path
+    from zipfile import ZipFile
+    with ZipFile(Path(__file__).with_name('standard-assets.zip')) as archive:
+        art=archive.read('icons')+archive.read('wordmark')
+        original=list(struct.unpack('<224H',archive.read('icon-palette')))
+        def rgb555(v):return (v&31,(v>>5)&31,(v>>10)&31)
+        mapping=list(range(256))
+        for i in range(220,223):
+            rgb=rgb555(original[i-32])
+            mapping[i]=32+min(range(188),key=lambda j:sum((a-b)**2 for a,b in zip(rgb,rgb555(original[j]))))
+        put(0x30000,art.translate(bytes(mapping)))
+        put(0x2f000,b[:64]+archive.read('icon-palette'))
+        samples=[archive.read('pcm/%02d'%i) for i in range(18)]
+    colors='64c8fa fa00dc 55b9ff 92dfff ff3399 ff7628 b8b8b8 ef36d6 b8a573 7864ff e0d9ef e5edfa 966432 fac800 00e650 ff581c 64ffff 805cdb 9764ff b496ff 4fafff fc5d42 99d848 f02020 60c8ff fadcb4 b4c8ff dbaa66 ff0064 f0f0f0 ffe932 5be280 8eae59 ff74c8 bd9674'.split()
+    for w,color in enumerate(colors):
+        r,g,blue=bytes.fromhex(color)
+        put(0x2f000+2*(220+w),struct.pack('<H',(r>>3)|((g>>3)<<5)|((blue>>3)<<10)))
+    # Crazy Ivan's indexed steering angles from Standard.js updateParticleMotion.
+    ivan=bytearray()
+    for index in range(13):
+        for move in range(50):
+            turns=8*(move*math.pi/(index+3)+index*math.pi/3)
+            angle=abs((turns+math.pi)%(2*math.pi)-math.pi)
+            ivan.append(round(math.degrees(angle)))
+    assert 0xc000+32*len(labels)<=0xd800
+    put(0xd800,ivan)
+    put(48000,bytes(math.isqrt(i) for i in range(1024)))
+    put(47460,bytes((1,6,10,13,16,17)))
+    put(47468,bytes((9,8,6,4,3,1)))
+    put(0xb980,bytes(v+16 for v in (0,-3,4,6,-1,0,2,5,-4,5,-2,2)))
+    put(0xb990,bytes(v+16 for v in (0,3,-1,1,-2,2,1,0,-1,-3,1,0)))
+    # Resample the original cues by weapon and phase. Guard each DMA sample
+    # with silence because FIFO requests continue until the next game tick.
+    launches=[0,0,0,0,11,7,14,0,10,12,12,14,9,10,8,0,15,0,0,7,11,0,12,5,7,10,16,0,0,12,12,10,9,11,10]
+    impacts=[2,4,1,1,1,3,14,2,10,17,17,13,9,10,8,6,15,3,2,2,11,17,17,5,3,10,1,4,12,3,13,4,9,11,10]
+    cursor=0x36000
+    for phase,sources in enumerate((launches,impacts)):
+        for w,idx in enumerate(sources):
+            src=samples[idx]
+            rate=218+2*((w*13)%43)+phase
+            pcm=bytes(src[i*rate//256] for i in range(len(src)*256//rate))
+            put(0xe000+8*(phase*len(guns)+w),struct.pack('<II',cursor,len(pcm)))
+            put(cursor,pcm+bytes(2048))
+            cursor=(cursor+len(pcm)+2051)&~3
+    assert cursor<=0xd0000
+    weapon_frames(put)
+    extra_art(put, patterns)
     return bytes(b)

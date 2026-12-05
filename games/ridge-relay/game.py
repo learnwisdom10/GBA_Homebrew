@@ -57,7 +57,21 @@ L_WNAME=70
 L_WDESC=104
 L_P2=138
 L_P2WINS=139
-NW=34
+NW=35
+SHOT_COUNT=24
+EXART=134938624
+L_HANDOFF=146
+L_PRESSA=147
+L_BURIED=148
+L_DIGS=149
+L_STALE=150
+L_ATPOWER=151
+L_RANGE=152
+L_STAKE=153
+L_NICE=154
+L_TWOP=155
+# Shot records and the cached terrain/tank frame occupy disjoint EWRAM.
+CACHE=33710080
 L_YOU=16
 L_CPU=17
 L_ANGLE=18
@@ -132,6 +146,18 @@ def label(x,y,idx,c,z):
         x=x+6*z
         p=p+1
 def number(x,y,v,c):
+    if v<0:
+        glyph(x,y,45,c,1)
+        x=x+6
+        v=-v
+    if v>=1000:
+        n=divide(v,1000)
+        glyph(x,y,48+n,c,1)
+        x=x+6
+        v=v-n*1000
+        glyph(x,y,48+divide(v,100),c,1)
+        x=x+6
+        v=v-divide(v,100)*100
     if v>=100:
         h=0
         while v>=100:
@@ -146,7 +172,12 @@ def number(x,y,v,c):
     glyph(x,y,48+t,c,1)
     glyph(x+6,y,48+v,c,1)
 def sine(a):
-    return rb(ART+256+a)
+    sign=1
+    if a<0:
+        sign=-1
+        a=-a
+    if a>90:a=180-a
+    return sign*rb(ART+256+a)
 def tx(who):
     if who==0:return get(56)
     return get(57)
@@ -155,7 +186,7 @@ def wbyte(w,f):
 def ground(x,y):
     if (x<0)|(x>=240)|(y<20)|(y>=160):return 0
     c=rb(LAND+y*240+x)
-    if c==15:return 1
+    if c==15:return 0
     if c>=16:return 1
     return 0
 def floorat(x):
@@ -164,6 +195,7 @@ def floorat(x):
     return y
 def dirt(x,y):
     c=22
+    if ((y+(x>>4))&15)<3:c=23
     if ((x*13+y*27+(x^y)*3)&31)<4:c=23
     if ((x*11+y*17)&63)==3:c=24
     return c
@@ -185,8 +217,9 @@ def terrain():
             y=y+1
         x=x+1
 def icon(x,y,id):
-    if (id<0)|(id>29):return 0
+    if (id<0)|(id>=NW):return 0
     base=ART+196608+id*441
+    if id>=30:base=EXART+(id-30)*441
     j=0
     while j<21:
         i=0
@@ -207,33 +240,76 @@ def logo(x,y):
             if c:px(x+i,y+j,c)
             i=i+1
         j=j+1
-def owned(w):
+# Draft cards 512..531, owners 532..551, ten weapon slots per tank 552..571.
+DECK=512
+OWNERS=532
+HAND=552
+PICKS=572
+MOVES=573
+def random_below(n):
+    v=rand()&63
+    while v>=n:v=rand()&63
+    return v
+def setup_draft():
     i=0
-    while i<4:
-        if get(40+i)==w:return 1
+    while i<NW:
+        setv(580+i,i)
+        i=i+1
+    i=0
+    while i<20:
+        j=i+random_below(NW-i)
+        setv(DECK+i,get(580+j))
+        setv(580+j,get(580+i))
+        setv(OWNERS+i,0)
+        setv(HAND+i,-1)
+        i=i+1
+    setv(PICKS,0)
+    setv(33,0)
+def pick_pair(card):
+    n=get(PICKS)
+    setv(HAND+n,get(DECK+card))
+    setv(OWNERS+card,1)
+    cpu=random_below(20)
+    while get(OWNERS+cpu):cpu=random_below(20)
+    setv(HAND+10+n,get(DECK+cpu))
+    setv(OWNERS+cpu,2)
+    setv(PICKS,n+1)
+def available_slot(side,slot,direction):
+    base=HAND+10*side
+    i=0
+    while i<10:
+        slot=slot+direction
+        if slot<0:slot=9
+        if slot>9:slot=0
+        if get(base+slot)>=0:return slot
         i=i+1
     return 0
+def blit(addr,w,h,x,y,flip):
+    j=0
+    while j<h:
+        i=0
+        while i<w:
+            c=rb(addr+j*w+i)
+            xx=i
+            if flip:xx=w-1-i
+            if c:px(x+xx,y+j,c)
+            i=i+1
+        j=j+1
 def tank(who,angle):
     x=tx(who)
-    y=floorat(x)-4
+    y=get(68+who)-15
+    blit(EXART+2205+who*448,28,16,x-14,y,who)
     c=27
     step=1
     if who:
         c=29
         step=-1
-    rect(x-9,y+2,19,3,21)
-    rect(x-8,y-1,17,4,c)
-    rect(x-5,y-4,11,4,c)
-    px(x-6,y+3,25)
-    px(x-2,y+3,25)
-    px(x+2,y+3,25)
-    px(x+6,y+3,25)
     i=0
     while i<12:
         bx=x+step*((sine(90-angle)*i+64)>>7)
-        by=y-4-((sine(angle)*i+64)>>7)
+        by=y+6-((sine(angle)*i+64)>>7)
         px(bx,by,26)
-        if (i&1)==0:px(bx+step,by,26)
+        if (i&1)==0:px(bx+step,by,c)
         i=i+1
 def music():
     if get(28)==0:return 0
@@ -280,7 +356,7 @@ def sfx(id):
     wh(IO+132,128)
     wh(IO+198,46656)
     wh(IO+258,128)
-    setv(59,(length>>7)+2)
+    setv(59,divide(length*60,8192)+1)
 def sfx_tick():
     if get(59)<=0:return 0
     setv(59,get(59)-1)
@@ -288,43 +364,10 @@ def sfx_tick():
         wh(IO+198,0)
         wh(IO+258,0)
         wh(IO+130,2)
-def shake():
-    n=get(58)
-    if n<=0:return 0
-    n=n-1
-    setv(58,n)
-    if n==0:
-        ww(IO+40,0)
-        ww(IO+44,0)
-        return 0
-    mag=n
-    if mag>4:mag=4
-    ww(IO+40,(((rand()&7)-3)*mag)<<8)
-    ww(IO+44,(((rand()&7)-3)*mag)<<8)
 def launch_sfx(w):
-    beh=wbyte(w,0)
-    if wbyte(w,3):sfx(7)
-    elif w==6:sfx(14)
-    elif beh==23:sfx(16)
-    elif beh==13:sfx(15)
-    elif beh==20:sfx(5)
-    elif wbyte(w,5):sfx(10)
-    else:sfx(0)
+    sfx(w)
 def hitsfx(w):
-    if get(62):return 0
-    setv(62,1)
-    beh=wbyte(w,0)
-    if beh==8:sfx(13)
-    elif beh==9:sfx(9)
-    elif beh==11:sfx(8)
-    elif beh==12:sfx(6)
-    elif beh==20:sfx(5)
-    elif (beh==24)|(beh==27):sfx(3)
-    elif wbyte(w,5):sfx(10)
-    elif wbyte(w,1)>=18:sfx(4)
-    elif wbyte(w,1)>=14:sfx(3)
-    elif wbyte(w,1)>=11:sfx(2)
-    else:sfx(1)
+    sfx(NW+w)
 def toggle():
     setv(28,1-get(28))
     if get(28):
@@ -344,22 +387,19 @@ def save_high(sc):
 # Particle system: 12 particles starting at slot 140. Each uses 6 slots: x,y,vx,vy,life,color
 def spawn_particles(x,y,n,kind):
     i=0
-    while i<n:
+    while (i<12)&(n>0):
         base=140+(i*6)
         if get(base+4)<=0:
             setv(base,x<<8)
             setv(base+1,y<<8)
-            setv(base+2,((rand()&127)-64)<<1)
-            setv(base+3,-((rand()&63)+20)<<1)
+            speed=rb(ART+47616+get(54)*4+3)
+            setv(base+2,((rand()&127)-64)*speed)
+            setv(base+3,-((rand()&63)+20)*speed)
             setv(base+4,30+(rand()&15))
-            c=31
-            if kind==1:c=9
-            if kind==2:c=22
-            if kind==3:c=10
-            if kind==4:c=26
-            if kind==5:c=29
-            if (rand()&3)==0:c=c+1
+            c=kind
+            if (rand()&3)==0:c=26
             setv(base+5,c)
+            n=n-1
         i=i+1
 def update_particles():
     i=0
@@ -374,9 +414,9 @@ def update_particles():
             setv(base+3,vy+8)
             setv(base+4,life-1)
             iy=get(base+1)>>8
-            if iy>150:
+            if (vy>0)&ground(get(base)>>8,iy):
                 setv(base+3,-(vy>>1))
-                setv(base+1,150<<8)
+                setv(base+1,(iy-1)<<8)
         i=i+1
 def draw_particles():
     i=0
@@ -387,7 +427,7 @@ def draw_particles():
             ix=get(base)>>8
             iy=get(base+1)>>8
             c=get(base+5)
-            if life<10:c=c-1
+            if life<10:c=25
             px(ix,iy,c)
             if (life&1)==0:px(ix+1,iy,c)
         i=i+1
@@ -395,9 +435,11 @@ def newgame():
     terrain()
     setv(56,32)
     setv(57,208)
-    setv(17,24)
+    setv(68,floorat(32))
+    setv(69,floorat(208))
     setv(32,(rand()&31)-15)
-    if get(52)==2:setv(0,1)
+    if get(52)==3:setv(32,(rand()&15)-7)
+    if (get(52)==2)|(get(52)==3):setv(0,1)
     else:setv(0,7)
     setv(1,0)
     setv(2,1)
@@ -423,118 +465,206 @@ def newgame():
     setv(44,0)
     setv(53,0)
     setv(54,0)
-    i=0
-    while i<4:
-        setv(40+i,-1)
-        setv(48+i,-1)
-        i=i+1
+    setv(103,0)
+    setv(64,0)
+    setv(74,0)
+    setv(79,0)
+    setv(80,0)
+    setv(81,0)
+    setv(91,0)
+    setv(92,0)
+    setv(102,0)
+    setv(110,0)
+    setv(111,0)
+    setv(129,0)
+    setv(MOVES,4)
+    setv(MOVES+1,4)
+    if get(52)==3:
+        setv(7,6)
+        setv(5,50)
+        setv(6,70)
+        setv(84,110+(rand()&79))
+        setv(85,0)
+        setv(86,0)
+        setv(87,0)
+    if (get(52)==0)|(get(52)==1):setup_draft()
     i=0
     while i<12:
         setv(140+(i*6)+4,0)
         i=i+1
     i=0
-    while i<6:
-        setv(80+(i<<3)+5,0)
+    while i<SHOT_COUNT:
+        setv(sbase(i)+5,0)
         i=i+1
 def launch(who,a,p):
     sign=1
     if who:sign=-1
     setv(11,(tx(who)<<8)+sign*(sine(90-a)*18))
-    setv(12,((floorat(tx(who))-7)<<8)-sine(a)*18)
+    setv(12,((get(68+who)-7)<<8)-sine(a)*18)
     setv(13,sign*((sine(90-a)*p)>>3))
     setv(14,-((sine(a)*p)>>3))
     setv(15,0)
     setv(16,0)
 def advance(who,weapon):
-    x=get(11)+get(13)
-    y=get(12)+get(14)
-    setv(11,x)
-    setv(12,y)
-    wind=get(32)
-    setv(13,get(13)+(wind>>2))
-    beh=wbyte(weapon,0)
-    g=34
-    if beh==25:g=18
-    if (beh==14)|(beh==15)|(beh==16):g=12
-    setv(14,get(14)+g)
-    hm=wbyte(weapon,3)
-    if hm:
-        step=4
-        if hm==2:step=8
-        enemy=tx(1-who)
-        if (get(11)>>8)<enemy:setv(13,get(13)+step)
-        else:setv(13,get(13)-step)
-        if (get(12)>>8)>get(21):setv(14,get(14)-2)
-    if beh==21:
-        if absolute((get(11)>>8)-tx(1-who))<10:
-            if get(14)<80:setv(14,96)
-    age=get(15)+1
-    setv(15,age)
+    # Simulation scratch is private to a launch/preview. Only step_shot edits land.
+    vx=get(13)
+    vy=get(14)
+    oldx=get(11)
+    oldy=get(12)
+    x=oldx+vx
+    y=oldy+vy
     ix=x>>8
     iy=y>>8
-    if (ix<0)|(ix>=240)|(iy>=159)|(age>220):return 2
+    beh=wbyte(weapon,0)
+    phase=get(16)
     enemy=tx(1-who)
-    if (absolute(ix-enemy)<7)&(absolute(iy-get(21))<6):return 1
-    if ground(ix,iy):
-        pix=rb(LAND+iy*240+ix)
-        if (pix==15)&(beh!=9)&(get(16)<3):
-            setv(14,-(get(14)>>1)-16)
-            setv(16,get(16)+1)
-            setv(12,(iy-2)<<8)
-            return 0
-        dig=wbyte(weapon,4)
-        if (dig>0)&(get(16)<dig)&((beh==14)|(beh==15)|(beh==16)):
-            setv(16,get(16)+1)
-            if beh==14:
-                setv(14,46)
-                setv(13,0)
-            if beh==15:
-                if tx(who)<enemy:setv(13,72)
-                else:setv(13,-72)
-                setv(14,6)
-            if beh==16:
-                if absolute((x>>8)-enemy)<14:
-                    setv(14,-90)
-                    setv(13,0)
-                    setv(12,((y>>8)-6)<<8)
-                    setv(16,dig)
-                    return 0
-                if tx(who)<enemy:setv(13,64)
-                else:setv(13,-64)
-                setv(14,8)
-            return 0
-        if (beh==17)&(get(16)<dig)&(get(14)>0):
-            setv(14,-((get(14)*3)>>2))
-            setv(12,(floorat(ix)-2)<<8)
-            setv(16,get(16)+1)
-            return 0
-        if (beh==25)&(get(16)<10):
-            setv(16,get(16)+1)
-            setv(14,0)
-            if get(13)>=0:setv(13,36)
-            else:setv(13,-36)
-            setv(12,(floorat(ix)-2)<<8)
-            return 0
+    target=get(68+1-who)-4
+    dx=enemy-ix
+    dy=target-iy
+    age=get(15)+1
+    setv(15,age)
+    setv(11,x)
+    setv(12,y)
+    if (ix<0)|(ix>=240)|(age>360):return 2
+    if iy>=159:
+        setv(12,158<<8)
         return 1
+    pellet=(weapon==16)&(get(73)!=0)
+    if pellet==0:
+        if (absolute(dx)<8)&(absolute(dy)<6):return 1
+        if (age>6)&(absolute(ix-tx(who))<8)&(absolute(iy-get(68+who)+4)<6):return 1
+    elif age>100:return 2
+    if (beh==25)&(phase>0):
+        setv(12,(floorat(ix)-2)<<8)
+        setv(16,phase+1)
+        if phase>=110:return 1
+        return 0
+    if ((beh>=14)&(beh<=16))|(beh==29):
+        if phase>0:
+            if (phase>3)&(ground(ix,iy)==0):return 1
+            if beh==15:setv(14,clamp(vy-12,-420,540))
+            if beh==16:
+                if (absolute(dx)<=3)|(phase>=200):
+                    setv(13,0)
+                    setv(14,-420)
+                    setv(16,200)
+                else:setv(14,clamp(dy*6+92,-160,230))
+            setv(16,get(16)+1)
+            if (beh==29)&(phase>=32):return 1
+            return 0
+    setv(13,vx+(get(32)>>2))
+    setv(14,vy+34)
+    if (weapon==10)&get(73):
+        setv(13,vx+(vx>>6))
+        setv(14,vy+(vy>>6))
+    if (beh==3)&(dx*dx+dy*dy<38*38):
+        setv(13,vx+clamp(dx*32-vx,-120,120))
+        setv(14,vy+clamp(dy*32-vy,-120,120))
+    if beh==21:
+        if (dy>0)&(dy<105)&((absolute(dx)<3)|((enemy-(oldx>>8))*dx<=0)):
+            setv(16,1)
+        if get(16):
+            setv(13,0)
+            setv(14,clamp(absolute(vy)+45,520,1400))
+    # Sample the segment so a fast shell cannot pass through a thin pink coat.
+    steps=4
+    k=1
+    while k<=steps:
+        ix=(oldx+((vx*k)>>2))>>8
+        iy=(oldy+((vy*k)>>2))>>8
+        if ground(ix,iy):
+            setv(11,ix<<8)
+            setv(12,iy<<8)
+            pink=rb(LAND+iy*240+ix)==253
+            if (pink&(get(72)<3))|((beh==17)&(phase<4))|pellet:
+                if pink:setv(72,get(72)+1)
+                else:setv(16,phase+1)
+                if (ground(oldx>>8,iy)==0)&ground(ix,oldy>>8):
+                    setv(13,-((vx*3)>>2))
+                    setv(14,(vy*3)>>2)
+                    setv(11,oldx)
+                    setv(12,oldy)
+                    return 0
+                slope=clamp(floorat(clamp(ix+2,0,239))-floorat(clamp(ix-2,0,239)),-4,4)
+                normal=divide(2*(vy*4-vx*slope),16+slope*slope)
+                setv(13,((vx+normal*slope)*3)>>2)
+                setv(14,clamp(((vy-normal*4)*3)>>2,-1200,-180))
+                setv(12,(iy-2)<<8)
+                return 0
+            if ((beh>=14)&(beh<=16))|(beh==29):
+                setv(16,1)
+                setv(13,clamp(vx,-620,620))
+                setv(14,clamp(vy,52,410))
+                if beh==16:
+                    speed=360
+                    if dx<0:speed=-360
+                    setv(13,speed)
+                return 0
+            if beh==25:
+                setv(16,1)
+                speed=270
+                if vx<0:speed=-270
+                setv(13,speed)
+                setv(14,0)
+                return 0
+            return 1
+        k=k+1
     return 0
+def divide(n,d):
+    # Positive small denominators, signed numerator; avoids ARM runtime helpers.
+    if n<0:return -divide(-n,d)
+    q=0
+    bit=1
+    while d+d<=n:
+        d=d+d
+        bit=bit+bit
+    while bit>0:
+        if n>=d:
+            n=n-d
+            q=q+bit
+        d=d>>1
+        bit=bit>>1
+    return q
 def blast(x,y,r,build):
+    last=clamp(y+r,20,159)
+    left=clamp(x-r,0,239)
+    right=clamp(x+r,0,239)
     j=clamp(y-r,20,159)
-    while j<=clamp(y+r,20,159):
-        i=clamp(x-r,0,239)
-        while i<=clamp(x+r,0,239):
+    while j<=last:
+        i=left
+        while i<=right:
             if (i-x)*(i-x)+(j-y)*(j-y)<=r*r:
                 addr=j*240+i
-                if build:wb(LAND+addr,dirt(i,j))
-                else:wb(LAND+addr,rb(ART+4096+addr))
+                if build==3:wb(LAND+addr,253)
+                elif build:wb(LAND+addr,dirt(i,j))
+                else:
+                    wb(LAND+addr,rb(ART+4096+addr))
+                    if (j<159)&ground(i,j+1):
+                        if rb(LAND+addr+240)!=253:wb(LAND+addr+240,24)
             i=i+1
         j=j+1
-def addpts(x,y,w):
-    if wbyte(w,5):return 0
-    r=wbyte(w,1)
-    dist=absolute(x-tx(1-get(1)))+(absolute(y-get(21))>>1)
-    pts=clamp(18+r+wbyte(w,7)-dist,0,28)
-    if get(22)+pts>42:pts=42-get(22)
-    if pts<0:pts=0
+def addpts(x,y,w,r):
+    peak=wbyte(w,7)
+    if peak==0:return 0
+    side=0
+    pts=0
+    while side<2:
+        dx=absolute(x-tx(side))
+        dy=absolute(y-get(68+side)+4)
+        if (dx<8)&(dy<6):
+            pts=peak
+            if side==get(1):pts=-pts
+            side=2
+        elif w!=11:
+            # The reference uses distance to tank center outside the hull.
+            reach=r+4
+            d2=dx*dx+dy*dy
+            if d2<reach*reach:
+                dist=rb(ART+48000+d2)
+                value=peak-divide(peak*dist,reach)
+                if side==get(1):value=-value
+                pts=pts+value
+        side=side+1
     setv(22,get(22)+pts)
     setv(3+get(1),get(3+get(1))+pts)
 def pillar(x,y,h):
@@ -547,16 +677,6 @@ def pillar(x,y,h):
             if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,dirt(xx,yy))
             i=i+1
         j=j+1
-def wall(x,y,h):
-    j=0
-    while j<h:
-        i=-2
-        while i<=2:
-            xx=x+i
-            yy=y-j
-            if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,15)
-            i=i+1
-        j=j+1
 def wedge(who):
     a=get(5+who*3)
     sign=1
@@ -564,85 +684,146 @@ def wedge(who):
     x=tx(who)
     y=floorat(x)-6
     i=0
-    while i<36:
-        half=2+(i>>3)
-        cx=x+sign*((sine(90-a)*i)>>5)
-        cy=y-((sine(a)*i)>>5)
+    while i<35:
+        half=3+(i>>3)
+        cx=x+sign*((sine(90-a)*i)>>7)
+        cy=y-((sine(a)*i)>>7)
         j=-half
         while j<=half:
-            xx=cx+j
-            yy=cy
+            xx=cx+((sine(a)*j)>>7)
+            yy=cy+sign*((sine(90-a)*j)>>7)
             if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,rb(ART+4096+yy*240+xx))
             j=j+1
         i=i+1
-def boom(x,y):
+def impact(x,y,r,material):
     w=get(54)
-    beh=wbyte(w,0)
-    r=wbyte(w,1)
-    build=wbyte(w,5)
-    if (get(61))&((beh==19)|(beh==26)):r=r>>1
-    if r<=0:
-        setv(19,x)
-        setv(20,y)
-        spawn_particles(x,y,4,0)
-        return 0
-    if build==2:wall(x,y,r+8)
-    else:blast(x,y,r,build)
-    if beh==4:
-        i=1
-        while i<6:
-            blast(x,y+(i*5),8-i,0)
-            i=i+1
-    if beh==12:
-        blast(x-10,y,4,0)
-        blast(x+10,y,4,0)
-        blast(x,y-8,4,0)
-        blast(x-6,y+6,3,0)
-        blast(x+6,y+6,3,0)
-    if beh==18:
-        blast(x-14,y+3,5,0)
-        blast(x+12,y-2,5,0)
-        blast(x-22,y+6,4,0)
-        blast(x+18,y+5,4,0)
-    if beh==20:
-        blast(x-8,y-4,3,0)
-        blast(x+7,y+5,3,0)
-        blast(x-3,y+7,3,0)
-        blast(x+9,y-2,3,0)
-    if beh==11:
-        foe=tx(1-get(1))
-        if absolute(x-foe)+absolute(y-get(21))<34:
-            blast((x+foe)>>1,(y+get(21))>>1,4,0)
-            blast(foe,get(21),5,0)
-    if beh==25:
-        blast(x-8,y,4,0)
-        blast(x+8,y,4,0)
-    addpts(x,y,w)
-    if get(1)==0:setv(24,x)
     setv(19,x)
     setv(20,y)
-    pk=0
-    if build:pk=2
-    if beh==12:pk=3
-    n=6+(r>>2)
-    if n>12:n=12
-    spawn_particles(x,y,n,pk)
-    if r>get(55):setv(55,r)
-    sk=r>>1
-    if sk>8:sk=8
-    if sk>get(58):setv(58,sk)
-    if r>=16:setv(34,6)
+    if r>0:
+        blast(x,y,r,material)
+        addpts(x,y,w,r)
+    setv(55,r)
+    setv(74,8)
+    setv(75,1)
+    setv(24,x)
+    spawn_particles(x,y,clamp(3+(r>>1),3,12),wbyte(w,6))
+    if r>=17:setv(34,3)
     hitsfx(w)
+def settle():
+    who=0
+    while who<2:
+        x=tx(who)
+        y=get(68+who)
+        k=0
+        while (k<2)&(y<158)&(ground(x,y)==0):
+            y=y+1
+            k=k+1
+        cover=0
+        j=2
+        while j<=8:
+            if ground(x,y-j):cover=cover+1
+            j=j+1
+        if ground(x,y-1):
+            if cover<3:y=y-1
+        if y<22:y=22
+        if y>158:y=158
+        if y!=get(68+who):setv(75,1)
+        setv(68+who,y)
+        deep=0
+        n=0
+        j=2
+        while j<=12:
+            if ground(x,y-j):n=n+1
+            j=j+1
+        if n>=6:deep=1
+        setv(80+who,deep)
+        who=who+1
+def wedge_at(x,y):
+    sign=1
+    if get(13)<0:sign=-1
+    i=0
+    while i<24:
+        half=2+(i>>3)
+        cx=x+sign*i
+        cy=y+(i>>2)
+        j=-half
+        while j<=half:
+            xx=cx
+            yy=cy+j
+            if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,rb(ART+4096+yy*240+xx))
+            j=j+1
+        i=i+1
+    setv(75,1)
+def dig_out(who):
+    x=tx(who)
+    y=get(68+who)-8
+    blast(x,y,11,0)
+    setv(75,1)
+    setv(80+who,0)
+def sequence(x,y,count):
+    setv(64,count)
+    setv(65,0)
+    setv(66,x)
+    setv(67,y)
+    setv(76,0)
+def effect_tick():
+    w=get(54)
+    x=get(66)
+    y=get(67)
+    k=get(76)
+    delay=4
+    if w==10:
+        ray=k
+        while ray<=20:
+            angle=divide(ray*90,20)
+            spawn(x<<8,y<<8,get(617)*sine(90-angle),sine(angle),0,1)
+            ray=ray+3
+        delay=9
+    elif w==7:
+        impact(x,y+rb(ART+47460+k)-4,rb(ART+47468+k),0)
+    elif w==16:
+        spawn(x<<8,(y-2)<<8,(rand()&767)-384,-180-(rand()&383),0,1)
+        delay=5
+    elif w==21:
+        impact(x+((rand()&31)-16),y+((rand()&15)-8),8,0)
+        delay=11
+    elif w==23:
+        impact(x-k*2,y,4,0)
+        if k:impact(x+k*2,y,4,0)
+        delay=5
+    elif w==12:
+        pillar(x,y-k*2,3)
+        impact(x,y-k*2,0,0)
+        delay=1
+    elif w==13:
+        impact(x-k,y-k,3,1)
+        impact(x+k,y-k,3,1)
+        delay=1
+    elif w==32:
+        angle=k*15
+        sign=1
+        if angle>=180:
+            angle=angle-180
+            sign=-1
+        sy=-sign
+        if angle>90:
+            angle=180-angle
+            sy=-sy
+        impact(x+sign*((sine(angle)*19)>>7),y+sy*((sine(90-angle)*19)>>7),5,0)
+        delay=1
+    setv(64,get(64)-1)
+    setv(65,delay)
+    setv(76,k+1)
 def sbase(i):
-    return 80+(i<<3)
+    return 256+i*10
 def clear_shots():
     i=0
-    while i<6:
+    while i<SHOT_COUNT:
         setv(sbase(i)+5,0)
         i=i+1
 def spawn(x,y,vx,vy,extra,child):
     i=0
-    while i<6:
+    while i<SHOT_COUNT:
         b=sbase(i)
         if get(b+5)==0:
             setv(b,x)
@@ -653,136 +834,436 @@ def spawn(x,y,vx,vy,extra,child):
             setv(b+5,1)
             setv(b+6,extra)
             setv(b+7,child)
+            setv(b+8,0)
+            setv(b+9,child-1)
             return 0
         i=i+1
     return 0
+def ivan_split(x,y,vx,vy):
+    # Rotate a unit vector along the incoming heading through a 180-degree fan.
+    major=absolute(vx)
+    minor=absolute(vy)
+    if minor>major:
+        major=absolute(vy)
+        minor=absolute(vx)
+    speed=clamp(major+((minor*3)>>3),1,4096)
+    ux=divide(vx*420,speed)
+    uy=divide(vy*420,speed)
+    k=0
+    while k<13:
+        a=k*15-90
+        c=sine(90-a)
+        sn=sine(a)
+        spawn(x<<8,y<<8,(ux*c-uy*sn)>>7,(uy*c+ux*sn)>>7,0,k+1)
+        k=k+1
+    hitsfx(9)
+def ivan_steer(b):
+    index=get(b+7)-1
+    move=get(b+9)
+    nextmove=move*2+4
+    while nextmove>=50:nextmove=nextmove-50
+    setv(b+9,nextmove)
+    period=3*move+2*index
+    if period==0:return 0
+    frame=get(616)
+    if divide(frame,period)*period!=frame:return 0
+    a=rb(ART+55296+index*50+move)
+    vx=absolute(get(b+2))
+    vy=absolute(get(b+3))
+    speed=vx+(vy>>1)
+    if vy>vx:speed=vy+(vx>>1)
+    speed=clamp(speed,140,1100)
+    setv(b+2,(speed*sine(90-a))>>7)
+    setv(b+3,(speed*sine(a))>>7)
 def step_shot(i):
     b=sbase(i)
+    if (get(54)==9)&(get(b+7)>0):ivan_steer(b)
+    if (get(54)==15)&(get(b+7)==2):
+        # Settled fuel creeps down local slopes and scores during combustion.
+        x=get(b)>>8
+        y=get(b+1)>>8
+        age=get(b+4)+1
+        setv(b+4,age)
+        if (age&3)==0:
+            direction=1
+            if get(b+2)<0:direction=-1
+            if ground(x+direction,y)==0:x=clamp(x+direction,0,239)
+            if ground(x,y+1)==0:y=clamp(y+1,20,158)
+            setv(b,x<<8)
+            setv(b+1,y<<8)
+            spawn_particles(x,y,1,wbyte(15,6))
+        if (age&15)==0:addpts(x,y,15,6)
+        if age>=52:setv(b+5,0)
+        return 0
     setv(11,get(b))
     setv(12,get(b+1))
     setv(13,get(b+2))
     setv(14,get(b+3))
     setv(15,get(b+4))
     setv(16,get(b+6))
+    setv(72,get(b+8))
+    setv(73,get(b+7))
     before=get(b+6)
     r=advance(get(1),get(54))
+    setv(b+8,get(72))
     setv(b,get(11))
     setv(b+1,get(12))
     setv(b+2,get(13))
     setv(b+3,get(14))
     setv(b+4,get(15))
     setv(b+6,get(16))
-    if (r==0)&(before==0)&(get(16)==1):
-        beh=wbyte(get(54),0)
-        if beh==17:sfx(11)
-    beh=wbyte(get(54),0)
-    ix=get(11)>>8
-    iy=get(12)>>8
-    if (r==0)&(get(16)>before)&((beh==14)|(beh==15)|(beh==16)):blast(ix,iy,2,0)
-    if (r==0)&(get(b+7)==0):
-        dx=absolute(ix-tx(1-get(1)))
-        dy=absolute(iy-get(21))
-        if (beh==6)&(dx+dy<42):
+    w=get(54)
+    x=get(11)>>8
+    y=get(12)>>8
+    dx=tx(1-get(1))-x
+    dy=get(68+1-get(1))-4-y
+    if ((w>=17)&(w<=19))|(w==34):
+        if get(16)>0:
+            # Cut behind the nose, preserving undisturbed soil for exit detection.
+            hx=0
+            hy=0
+            if get(13)>0:hx=3
+            if get(13)<0:hx=-3
+            if get(14)>0:hy=3
+            if get(14)<0:hy=-3
+            blast(x-hx,y-hy,2,0)
+            setv(75,1)
+    if (w==6)&(get(b+7)==0)&((get(b+4)&3)==0):record_trace(i,x,y)
+    if (w==16)&get(b+7)&((get(616)&31)==0):
+        if (absolute(dx)<8)&(absolute(dy)<6):setv(618,get(618)+1)
+        if (absolute(x-tx(get(1)))<8)&(absolute(y-get(68+get(1))+4)<6):setv(619,get(619)+1)
+    if (w==20)&(before!=get(16)):hitsfx(w)
+    if (w==30)&(get(b+7)==1)&((get(b+4)&7)==0):
+        spawn(x<<8,y<<8,dx*20,dy*20,0,2)
+    if (w==15)&(get(b+7)==0)&(get(14)>0)&ground(x,y+4):
+        return 1
+    if get(b+7)==0:
+        spider=(w==10)&(dy>=0)&(dx*get(13)>=0)
+        if ((w==9)|spider|(w==22))&(dx*dx+dy*dy<34*34)&(r!=2):
             setv(b+5,0)
-            burst(ix,iy,5)
+            if w==22:
+                impact(x,y,9,0)
+                radial(x,y,20)
+            elif w==10:
+                direction=1
+                if get(13)<0:direction=-1
+                setv(617,direction)
+                sequence(x,y,3)
+                setv(65,4)
+                hitsfx(10)
+            else:ivan_split(x,y,get(13),get(14))
             return 0
-        if (beh==7)&(dx+dy<42):
+        if (w==14)&(dx*dx+dy*dy<28*28):
+            setv(77,x)
+            setv(78,y)
+            setv(79,12)
             setv(b+5,0)
-            spawn(ix<<8,iy<<8,-60,18,0,1)
-            spawn(ix<<8,iy<<8,-20,32,0,1)
-            spawn(ix<<8,iy<<8,20,32,0,1)
-            spawn(ix<<8,iy<<8,60,18,0,1)
-            sfx(12)
+            impact(x+dx,y+dy,0,0)
+            addpts(x+dx,y+dy,14,1)
             return 0
-        if (beh==11)&(dx+dy<30):
+        if (w==30)&(dx*dx+dy*dy<28*28):
             setv(b+5,0)
-            setv(61,0)
-            boom(ix,iy)
+            spawn(x<<8,y<<8,dx*12-130,-450,0,1)
+            spawn(x<<8,y<<8,dx*12+130,-250,0,1)
             return 0
     return r
-def burst(x,y,n):
-    sfx(12)
-    k=0
-    while (k<n)&(k<5):
-        spawn(x<<8,y<<8,((k*40)-60)<<1,-(30+(k*18)),0,1)
-        k=k+1
+def radial(x,y,count):
+    i=0
+    while i<count:
+        angle=divide(i*360,count)
+        quad=0
+        while angle>=90:
+            angle=angle-90
+            quad=quad+1
+        vx=sine(90-angle)*4
+        vy=sine(angle)*4
+        if (quad&1):
+            vx=sine(angle)*4
+            vy=sine(90-angle)*4
+        if (quad==1)|(quad==2):vx=-vx
+        if quad>=2:vy=-vy
+        spawn(x<<8,y<<8,vx,vy,0,1)
+        i=i+1
+def record_trace(i,x,y):
+    if get(103)==0:return 0
+    if get(54)!=6:return 0
+    if get(1)!=get(128):return 0
+    if i>=5:return 0
+    n=get(690+i)
+    if n>=16:return 0
+    if n>0:
+        ox=get(700+i*40+n-1)
+        oy=get(716+i*40+n-1)
+        if (absolute(x-ox)+absolute(y-oy))<4:return 0
+    setv(700+i*40+n,x)
+    setv(716+i*40+n,y)
+    setv(690+i,n+1)
+    return 1
+def arm_tracer(who,w):
+    human=0
+    if get(52)==1:human=1
+    if get(52)==2:human=1
+    if get(52)==3:human=1
+    if (get(52)==0)&(who==0):human=1
+    if human==0:return 0
+    if w==6:
+        setv(103,1)
+        setv(128,who)
+        setv(124,get(6+who*3))
+        setv(125,get(32))
+        setv(126,tx(who))
+        setv(129,1)
+        k=0
+        while k<5:
+            setv(112+k,-1)
+            setv(118+k,-1)
+            setv(690+k,0)
+            k=k+1
+    else:
+        if who==get(128):setv(103,0)
+    return 0
+def give_card(side,card):
+    n=0
+    base=HAND+10*side
+    while (n<10)&(get(base+n)>=0):n=n+1
+    if n>=10:return 0
+    setv(base+n,get(DECK+card))
+    setv(OWNERS+card,side+1)
+    setv(PICKS,get(PICKS)+1)
+    return 1
+def fill_rest(side):
+    card=0
+    while card<20:
+        if get(OWNERS+card)==0:give_card(side,card)
+        card=card+1
+def hand_count(side):
+    n=0
+    i=0
+    while i<10:
+        if get(HAND+10*side+i)>=0:n=n+1
+        i=i+1
+    return n
+def hand_has(side,w):
+    i=0
+    while i<10:
+        if get(HAND+10*side+i)==w:return i
+        i=i+1
+    return -1
+def cpu_choose():
+    slot=-1
+    err=absolute(get(110))
+    if (get(111)!=0)&(err>24):
+        found=hand_has(1,6)
+        if found>=0:slot=found
+    if slot<0:
+        if (get(111)!=0)&(err<14):
+            found=hand_has(1,11)
+            if found>=0:slot=found
+    if slot<0:
+        if ((rand()&3)==0)&(get(80)==0):
+            found=hand_has(1,31)
+            if found<0:found=hand_has(1,22)
+            if found<0:found=hand_has(1,8)
+            if found<0:found=hand_has(1,12)
+            if found>=0:slot=found
+    if slot<0:
+        best=-1
+        i=0
+        while i<10:
+            w=get(HAND+10+i)
+            if w>=0:
+                if (w!=6)&(w!=11):
+                    peak=wbyte(w,7)
+                    if peak>=best:
+                        best=peak
+                        slot=i
+            i=i+1
+    if slot<0:slot=available_slot(1,0,1)
+    return slot
+def range_next():
+    if get(87)==0:
+        setv(87,1)
+        setv(7,0)
+        setv(1,0)
+        setv(0,1)
+        return 0
+    close=0
+    if absolute(get(19)-get(84))<=12:close=1
+    if close:setv(85,get(85)+1)
+    setv(92,close)
+    setv(86,get(86)+1)
+    if (get(85)>=5)|(get(86)>=8):
+        setv(0,6)
+        return 0
+    setv(84,110+(rand()&79))
+    setv(87,0)
+    setv(7,6)
+    setv(5,50)
+    setv(6,70)
+    setv(103,0)
+    setv(1,0)
+    setv(0,1)
+    return 0
 def kill_shot(i,out):
     b=sbase(i)
     x=get(b)>>8
     y=get(b+1)>>8
     child=get(b+7)
-    extra=get(b+6)
     setv(b+5,0)
     if out!=1:return 0
-    beh=wbyte(get(54),0)
-    if (beh==26)&(child==0):
-        burst(x,y,5)
+    w=get(54)
+    r=wbyte(w,1)
+    if (w==6)&(i<5)&(get(103)!=0)&(get(1)==get(128)):
+        setv(112+i,x)
+        setv(118+i,y)
+        record_trace(i,x,y)
+    if w==8:
+        wedge_at(x,y)
+        setv(19,x)
+        setv(20,y)
+        setv(24,x)
+        spawn_particles(x,y,6,wbyte(8,6))
+        hitsfx(8)
         return 0
-    if (beh==13)&(child==0):
-        spawn((x-18)<<8,14<<8,-8,48,0,1)
-        spawn((x-8)<<8,10<<8,0,56,0,1)
-        spawn(x<<8,8<<8,0,60,0,1)
-        spawn((x+8)<<8,10<<8,8,56,0,1)
-        spawn((x+18)<<8,14<<8,12,48,0,1)
-        sfx(15)
-        return 0
-    setv(61,child)
-    boom(x,y)
-    if (beh==2)&(extra<4):spawn(x<<8,(y-3)<<8,0,-140,extra+1,1)
-    if child:return 0
-    if beh==19:burst(x,y,wbyte(get(54),2))
-    return 0
+    if w==7:sequence(x,y,6)
+    elif w==12:sequence(x,y,16)
+    elif w==13:sequence(x,y,14)
+    elif (w==15)&(child==0):
+        k=0
+        while k<12:
+            spawn(x<<8,(y-2)<<8,(k-6)*60,-160-(rand()&255),0,1)
+            k=k+1
+        impact(x,y,4,0)
+    elif w==15:
+        spawn(x<<8,(y-1)<<8,get(b+2),0,0,2)
+    elif w==21:sequence(x,y,15)
+    elif w==23:sequence(x,y,21)
+    elif (w==33)&(child==0):
+        k=0
+        while k<16:
+            spawn(x<<8,(y-2)<<8,(k-8)*60,-160-(rand()&255),0,1)
+            k=k+1
+        hitsfx(w)
+    elif w==33:impact(x,y,3,3)
+    elif (w==16)&(child==0):
+        sequence(x,y,20)
+        impact(x,y,0,0)
+    elif w==16:return 0
+    elif (w==28)&(child==0):
+        k=-2
+        while k<=2:
+            angle=divide(k*15,2)
+            spawn(x<<8,(y-2)<<8,sine(angle)*5,-sine(90-angle)*5,0,1)
+            k=k+1
+        hitsfx(w)
+    else:
+        if (w==22)&(child!=0):r=4
+        if (w==30)&(child==2):r=2
+        impact(x,y,r,wbyte(w,5))
+        if (w==11)&(get(22)!=0):
+            victim=1-get(1)
+            if get(22)<0:victim=get(1)
+            push=8
+            if get(b+2)<0:push=-8
+            shove(victim,push)
+            setv(68+victim,clamp(get(68+victim)-6,20,158))
+        if (w==4)&(get(b+6)<4):
+            spawn(x<<8,(y-2)<<8,0,-730,get(b+6)+1,1)
 def shots_left():
     n=0
     i=0
-    while i<6:
+    while i<SHOT_COUNT:
         if get(sbase(i)+5):n=n+1
         i=i+1
     return n
 def endvolley():
-    setv(35,36)
+    setv(35,0)
+    if get(22)!=0:setv(35,36)
     setv(36,get(22))
-    setv(37,get(19)-8)
-    setv(38,get(20)-12)
-    if get(22)>=18:setv(34,8)
+    setv(37,clamp(get(19)-8,9,210))
+    setv(38,clamp(get(20)-12,50,126))
+    if get(22)>=50:setv(34,2)
     if get(3)>load_high():save_high(get(3))
     setv(0,4)
     setv(18,34)
+    if (get(52)==3)&(get(87)==0):setv(18,14)
+    if (get(1)==1)&(get(54)!=6):
+        setv(110,get(19)-tx(0))
+        setv(111,get(8))
 def fly():
+    setv(616,get(616)+1)
+    if get(74)>0:setv(74,get(74)-1)
+    if get(79)>0:setv(79,get(79)-1)
+    if get(64)>0:
+        if get(65)>0:setv(65,get(65)-1)
+        elif get(54)==26:
+            tommy_round(get(76))
+            setv(76,get(76)+1)
+            setv(65,5)
+            setv(64,get(64)-1)
+        else:effect_tick()
     i=0
-    while i<6:
+    while i<SHOT_COUNT:
         if get(sbase(i)+5):
             r=step_shot(i)
             if r:kill_shot(i,r)
         i=i+1
-    if shots_left()==0:endvolley()
+    if get(54)==16:
+        pts=((get(618)+1)>>1)-((get(619)+1)>>1)
+        setv(22,get(22)+pts)
+        setv(3+get(1),get(3+get(1))+pts)
+        setv(618,0)
+        setv(619,0)
+    if (shots_left()==0)&(get(64)==0)&(get(79)==0):endvolley()
 def cpuplan():
-    w=get(48+(rand()&3))
+    slot=cpu_choose()
+    setv(109,slot)
+    w=get(HAND+10+slot)
     if w<0:w=0
     setv(10,w)
     setv(54,w)
-    target=tx(0)
-    err=36-(get(27)*4)
-    target=target+((((rand()&31)-16)*err)>>4)
-    best=9999
-    a=33+(rand()&7)
-    while a<=78:
-        p=49
-        while p<=98:
-            launch(1,a,p)
-            result=0
-            while result==0:result=advance(1,w)
-            score=absolute((get(11)>>8)-target)+(absolute((get(12)>>8)-get(21))>>2)
-            if score<best:
-                best=score
-                setv(8,a)
-                setv(9,p)
-            p=p+7
-        a=a+12
-    spread=4-(get(27)>>1)
-    if spread<1:spread=1
-    setv(9,clamp(get(9)+(((rand()&15)-7)*spread),20,99))
-    if (rand()&3)==0:shove(1,8-((rand()&1)<<4))
+    level=get(27)
+    if ((rand()&3)==0)&(get(MOVES+1)>0)&(get(81)==0):
+        if shove(1,8-((rand()&1)<<4)):
+            setv(MOVES+1,get(MOVES+1)-1)
+    settle()
+    target=tx(0)+((((rand()&31)-16)*(7-level))>>2)
+    best=99999
+    a=18+(rand()&3)
+    if get(111):a=clamp(get(111)-12,12,68)
+    setv(106,a)
+    setv(107,best)
+    setv(108,target)
+def cpu_row():
+    level=get(27)
+    a=get(106)
+    if a>84:return 0
+    w=get(10)
+    target=get(108)
+    best=get(107)
+    p=42
+    while p<=99:
+        first_launch(1,w,a,p)
+        result=0
+        while result==0:result=advance(1,w)
+        dx=(get(11)>>8)-target
+        dy=(get(12)>>8)-(get(68)-4)
+        score=dx*dx+dy*dy
+        if score<best:
+            best=score
+            setv(8,a)
+            setv(9,p)
+        p=p+14-level
+    a=a+16-level
+    setv(107,best)
+    setv(106,a)
+    if a>84:
+        if get(111):
+            nudge=get(110)>>3
+            if nudge>8:nudge=8
+            if nudge<-8:nudge=-8
+            setv(8,clamp(get(8)-nudge,8,100))
+        setv(9,clamp(get(9)+(((rand()&7)-3)*(7-level)>>1),20,99))
 def shove(who,d):
     x=tx(who)+d
     if x<14:return 0
@@ -790,49 +1271,82 @@ def shove(who,d):
     if absolute(x-tx(1-who))<26:return 0
     if who==0:setv(56,x)
     else:setv(57,x)
-    return 0
+    return 1
+def first_launch(who,w,a,p):
+    launch(who,a,p)
+    setv(72,0)
+    setv(73,0)
+def muzzle(w):
+    setv(100,get(11)>>8)
+    setv(101,get(12)>>8)
+    setv(102,5)
+    spawn_particles(get(100),get(101),2,wbyte(w,6))
+    launch_sfx(w)
+def tommy_round(index):
+    who=get(1)
+    a=get(5+who*3)+rb(ART+47488+index)-16
+    p=get(6+who*3)+rb(ART+47504+index)-16
+    launch(who,clamp(a,0,180),clamp(p,20,99))
+    spawn(get(11),get(12),get(13),get(14),0,0)
+    muzzle(26)
 def fire():
     who=get(1)
-    w=get(7+who*3)
-    if w<0:w=0
-    if w>33:w=0
+    if get(80+who):
+        dig_out(who)
+        setv(91,1)
+        setv(22,0)
+        setv(19,tx(who))
+        setv(20,get(68+who))
+        setv(54,8)
+        setv(35,0)
+        setv(0,4)
+        setv(18,22)
+        return 0
+    setv(91,0)
+    w=clamp(get(7+who*3),0,NW-1)
     setv(54,w)
+    setv(616,0)
+    if (get(52)==0)|(get(52)==1):
+        slot=get(44)
+        if who:slot=get(109)
+        setv(HAND+who*10+slot,-1)
     setv(22,0)
     setv(55,0)
-    setv(62,0)
-    setv(21,floorat(tx(1-who))-4)
-    beh=wbyte(w,0)
-    if beh==5:
-        wedge(who)
-        sfx(10)
-        endvolley()
-        return 0
-    if beh==24:
-        sign=1
-        if who:sign=-1
-        boom(tx(who)+sign*8,floorat(tx(who))-4)
-        endvolley()
-        return 0
+    setv(64,0)
+    setv(74,0)
+    setv(79,0)
+    setv(19,tx(who))
+    setv(20,get(68+who))
+    setv(21,get(68+1-who)-4)
     clear_shots()
-    n=wbyte(w,2)
+    arm_tracer(who,w)
+    if (w==27)|(w==32):
+        first_launch(who,w,get(5+who*3),get(6+who*3))
+        muzzle(w)
+        if w==27:
+            impact(get(11)>>8,get(12)>>8,wbyte(w,1),0)
+            endvolley()
+        else:
+            sequence(tx(who),get(68+who)-3,24)
+            setv(0,3)
+        return 0
     a=get(5+who*3)
     p=get(6+who*3)
-    if (beh==1)|(beh==23):
-        k=0
-        step=5
-        if beh==23:step=3
-        while k<n:
-            off=(k-(n>>1))*step
-            pp=p
-            if beh==23:pp=clamp(p-8+(k*3),22,99)
-            launch(who,clamp(a+off,8,85),pp)
-            spawn(get(11),get(12),get(13),get(14),0,0)
-            k=k+1
-    else:
-        launch(who,a,p)
-        spawn(get(11),get(12),get(13),get(14),0,0)
     setv(0,3)
-    launch_sfx(w)
+    if w==26:
+        tommy_round(0)
+        setv(76,1)
+        setv(64,wbyte(w,2)-1)
+        setv(65,5)
+        return 0
+    n=1
+    if wbyte(w,0)==1:n=wbyte(w,2)
+    k=0
+    while k<n:
+        launch(who,clamp(a+(k-(n>>1))*5,0,180),p)
+        spawn(get(11),get(12),get(13),get(14),0,0)
+        if k==0:muzzle(w)
+        k=k+1
 def step(keys,hit):
     mode=get(0)
     if hit&4:toggle()
@@ -845,14 +1359,20 @@ def step(keys,hit):
             else:setv(0,10)
         return 0
     if mode==8:
-        if hit&64:setv(45,0)
-        if hit&128:setv(45,1)
+        if hit&64:setv(45,get(45)-1)
+        if hit&128:setv(45,get(45)+1)
+        if get(45)<0:setv(45,3)
+        if get(45)>3:setv(45,0)
         if hit&1:
             if get(45)==0:setv(0,9)
             else:
-                setv(52,2)
+                if get(45)==1:setv(52,1)
+                if get(45)==2:setv(52,3)
+                if get(45)==3:setv(52,2)
                 newgame()
-        if hit&8:setv(0,0)
+        if hit&8:
+            setv(45,0)
+            setv(0,0)
         return 0
     if mode==9:
         if (hit&16)|(hit&256):setv(27,(get(27)+1)&7)
@@ -867,47 +1387,63 @@ def step(keys,hit):
         if hit&16:setv(39,1-get(39))
         if hit&8:setv(0,0)
         return 0
+    if mode==11:
+        if hit&9:setv(0,1)
+        return 0
     if mode==7:
         if hit:setv(63,(get(63)+1)&255)
         if hit&8:
-            setv(0,9)
+            if get(52)==1:setv(0,8)
+            else:setv(0,9)
             return 0
         if (hit&16)|(hit&256):setv(33,get(33)+1)
         if (hit&32)|(hit&512):setv(33,get(33)-1)
         if hit&128:setv(33,get(33)+10)
         if hit&64:setv(33,get(33)-10)
-        if get(33)<0:setv(33,get(33)+30)
-        if get(33)>29:setv(33,get(33)-30)
-        if hit&1:
-            base=40
-            slot=0
-            while (slot<4)&(get(base+slot)>=0):slot=slot+1
-            if slot<4:
-                if owned(get(33))==0:setv(base+slot,get(33))
-            else:
-                i=0
-                while i<4:
-                    w=rand()&63
-                    while w>=30:w=w-30
-                    tries=0
-                    while (tries<12)&(owned(w)|(get(48)==w)|(get(49)==w)|(get(50)==w)|(get(51)==w)):
-                        w=w+1
-                        if w>29:w=0
-                        tries=tries+1
-                    setv(48+i,w)
-                    i=i+1
-                setv(44,0)
-                setv(7,get(40))
-                setv(10,get(48))
-                setv(17,24)
-                setv(1,0)
-                setv(0,1)
+        if get(33)<0:setv(33,get(33)+20)
+        if get(33)>=20:setv(33,get(33)-20)
+        if get(52)==1:
+            if hand_count(0)<10:
+                if (hit&1)&(get(OWNERS+get(33))==0):
+                    give_card(0,get(33))
+                    if hand_count(0)>=10:
+                        fill_rest(1)
+                        setv(44,0)
+                        setv(7,get(HAND))
+                        setv(10,get(HAND+10))
+                        setv(1,0)
+                        setv(0,1)
+                if hit&2:
+                    while hand_count(0)<10:
+                        card=random_below(20)
+                        while get(OWNERS+card):card=random_below(20)
+                        give_card(0,card)
+                    fill_rest(1)
+                    setv(44,0)
+                    setv(7,get(HAND))
+                    setv(10,get(HAND+10))
+                    setv(1,0)
+                    setv(0,1)
+            return 0
+        if get(PICKS)<10:
+            if (hit&1)&(get(OWNERS+get(33))==0):pick_pair(get(33))
+            if hit&2:
+                while get(PICKS)<10:
+                    card=random_below(20)
+                    while get(OWNERS+card):card=random_below(20)
+                    pick_pair(card)
+        elif hit&1:
+            setv(44,0)
+            setv(7,get(HAND))
+            setv(10,get(HAND+10))
+            setv(0,1)
         return 0
     if mode==5:
         if hit&8:setv(0,get(26))
         return 0
     if mode==6:
-        if hit&9:newgame()
+        if hit&2:setv(0,0)
+        elif hit&9:newgame()
         return 0
     if hit&8:
         setv(26,mode)
@@ -915,69 +1451,76 @@ def step(keys,hit):
         return 0
     if mode==1:
         who=get(1)
-        if (keys&2)&(get(17)>0):
-            if hit&32:
-                shove(who,-8)
-                setv(17,get(17)-8)
-            if hit&16:
-                shove(who,8)
-                setv(17,get(17)-8)
-        else:
-            if (hit&240)|((get(25)&3)==0):
-                delta=((keys>>4)&1)-((keys>>5)&1)
-                power=((keys>>6)&1)-((keys>>7)&1)
-                setv(5+who*3,clamp(get(5+who*3)+delta,5,85))
-                setv(6+who*3,clamp(get(6+who*3)+power,20,99))
-        if get(52)==2:
-            w=get(7)
-            if hit&256:w=w+1
-            if hit&512:w=w-1
-            if w<0:w=29
-            if w>29:w=0
-            setv(7,w)
-        else:
-            slot=get(44)
-            if hit&256:slot=slot+1
-            if hit&512:slot=slot-1
-            if slot<0:slot=3
-            if slot>3:slot=0
-            setv(44,slot)
-            base=40
-            if who:base=48
-            picked=get(base+slot)
-            if picked<0:picked=0
-            setv(7+who*3,picked)
+        if get(80+who)==0:
+            if ((keys&2)!=0)&(get(MOVES+who)>0):
+                if hit&32:
+                    if shove(who,-8):setv(MOVES+who,get(MOVES+who)-1)
+                if hit&16:
+                    if shove(who,8):setv(MOVES+who,get(MOVES+who)-1)
+            else:
+                if (hit&240)|((get(25)&3)==0):
+                    delta=((keys>>4)&1)-((keys>>5)&1)
+                    power=((keys>>6)&1)-((keys>>7)&1)
+                    setv(5+who*3,clamp(get(5+who*3)+delta,0,180))
+                    setv(6+who*3,clamp(get(6+who*3)+power,20,99))
+            if get(52)==2:
+                w=get(7)
+                if hit&256:w=w+1
+                if hit&512:w=w-1
+                if w<0:w=NW-1
+                if w>=NW:w=0
+                setv(7,w)
+            elif get(52)==3:
+                setv(7,6)
+                if get(87):setv(7,0)
+            else:
+                slot=get(44)
+                if hit&256:slot=available_slot(who,slot,1)
+                elif hit&512:slot=available_slot(who,slot,-1)
+                elif get(HAND+10*who+slot)<0:slot=available_slot(who,slot,1)
+                setv(44,slot)
+                setv(7+who*3,get(HAND+10*who+slot))
         if hit&1:fire()
     elif mode==2:
-        setv(18,get(18)-1)
-        if get(18)==16:cpuplan()
-        if get(18)<=0:fire()
+        if get(81):
+            fire()
+        else:
+            setv(18,get(18)-1)
+            if get(18)==30:cpuplan()
+            if (get(18)<30)&(get(18)>0):cpu_row()
+            if get(18)<=0:fire()
     elif mode==3:fly()
     elif mode==4:
         setv(18,get(18)-1)
         if get(18)<=0:
-            if get(52)==2:
+            if get(52)==3:range_next()
+            elif get(52)==2:
                 if get(2)>=10:setv(0,6)
                 else:
                     setv(2,get(2)+1)
-                    setv(17,24)
                     setv(1,0)
                     setv(0,1)
             elif get(1)==0:
                 setv(1,1)
-                setv(17,24)
                 setv(21,floorat(tx(0))-4)
                 if get(52)==0:
-                    setv(18,40)
-                    setv(0,2)
+                    if get(81):
+                        fire()
+                    else:
+                        setv(18,40)
+                        setv(0,2)
+                elif get(52)==1:setv(0,11)
                 else:setv(0,1)
             elif get(2)>=10:setv(0,6)
             else:
                 setv(2,get(2)+1)
                 setv(1,0)
-                setv(17,24)
-                setv(0,1)
-                if (rand()&3)==0:setv(32,clamp(get(32)+((rand()&7)-3),-25,25))
+                if get(129):setv(129,0)
+                elif (rand()&3)==0:setv(32,clamp(get(32)+((rand()&7)-3),-25,25))
+                if get(52)==1:setv(0,11)
+                else:setv(0,1)
+    settle()
+    if get(102)>0:setv(102,get(102)-1)
     if get(34)>0:setv(34,get(34)-1)
     if get(35)>0:
         setv(35,get(35)-1)
@@ -1000,52 +1543,79 @@ def hud():
     glyph(94,3,48,25,1)
     foe=L_CPU
     if get(52)==1:foe=L_P2
+    if get(52)==3:foe=L_RANGE
     label(108,3,foe,29,1)
-    number(128,3,get(4),26)
+    if get(52)==3:number(148,3,get(85),26)
+    else:number(128,3,get(4),26)
+    label(156,3,L_WIND,25,1)
+    if get(32)==0:number(190,3,0,25)
     if get(32)!=0:
-        label(156,3,L_WIND,25,1)
         if get(32)<0:glyph(182,3,45,26,1)
         else:glyph(182,3,43,26,1)
         number(190,3,absolute(get(32)),26)
-    rect(0,136,240,24,0)
-    rect(0,136,240,1,3)
+        length=2+(absolute(get(32))>>1)
+        tip=218+length
+        if get(32)<0:tip=218-length
+        rect(clamp(tip,0,218),6,length,1,31)
+        px(tip,5,31)
+        px(tip,7,31)
+    top=14
+    rect(0,top,240,24,0)
+    rect(0,top,240,1,3)
     who=get(1)
     wpn=get(7+3*who)
     if wpn<0:wpn=0
-    if wpn>29:wpn=0
-    icon(2,138,wpn)
-    label(26,140,L_WNAME+wpn,31,1)
-    label(26,150,L_ANGLE,25,1)
-    number(60,150,get(5+3*who),26)
-    label(96,150,L_POWER,25,1)
-    number(132,150,get(6+3*who),26)
-    glyph(176,150,48+(get(17)>>3),26,1)
+    if wpn>=NW:wpn=0
+    icon(2,top+2,wpn)
+    if get(80+who):
+        label(26,top+4,L_BURIED,30,1)
+        label(26,top+14,L_DIGS,26,1)
+    else:
+        name=L_WNAME+wpn
+        if wpn==34:name=140
+        label(26,top+4,name,31,1)
+        label(26,top+14,L_ANGLE,25,1)
+        number(60,top+14,get(5+3*who),26)
+        label(96,top+14,L_POWER,25,1)
+        number(132,top+14,get(6+3*who),26)
+        label(163,top+14,143,25,1)
+        glyph(201,top+14,48+get(MOVES+who),26,1)
 def mark(x,y,on):
     if on:rect(x,y+2,8,8,31)
 def title():
     rect(0,0,240,160,0)
-    label(48,28,L_RIDGE,26,2)
-    mark(28,80,get(45)==0)
+    blit(EXART+3101,160,40,40,8,0)
+    mark(28,78,get(45)==0)
     c=26
     if get(45)==0:c=31
-    label(48,78,L_SOLO,c,2)
-    mark(28,112,get(45)==1)
+    label(48,76,L_SOLO,c,2)
+    mark(28,110,get(45)==1)
     c=26
     if get(45)==1:c=31
-    label(48,110,L_HOWTO,c,2)
+    label(48,108,L_HOWTO,c,2)
     label(96,146,L_STARTPLAY,25,1)
 def playmenu():
     rect(0,0,240,160,0)
-    label(66,16,L_PICK,31,2)
-    mark(8,64,get(45)==0)
+    label(54,6,L_PICK,31,2)
+    mark(6,36,get(45)==0)
     c=19
     if get(45)==0:c=31
-    label(24,62,L_ONE,c,2)
-    mark(8,100,get(45)==1)
+    label(22,34,L_ONE,c,1)
+    mark(6,58,get(45)==1)
     c=29
     if get(45)==1:c=31
-    label(24,98,L_PRAC,c,2)
-    label(66,142,L_BACK,25,1)
+    label(22,56,L_TWOP,c,1)
+    mark(6,80,get(45)==2)
+    c=26
+    if get(45)==2:c=31
+    label(22,78,L_RANGE,c,1)
+    mark(6,102,get(45)==3)
+    c=27
+    if get(45)==3:c=31
+    label(22,100,L_PRAC,c,1)
+    label(22,122,L_HOTSEAT,25,1)
+    label(22,136,L_NOLINK,25,1)
+    label(66,150,L_BACK,25,1)
 def levelmenu():
     rect(0,0,240,160,0)
     label(102,16,L_CPU,31,2)
@@ -1068,68 +1638,164 @@ def helpmenu():
 def shop():
     rect(0,0,240,160,0)
     label(4,2,L_SHOP,31,1)
-    n=0
-    i=0
-    while i<4:
-        if get(40+i)>=0:n=n+1
-        i=i+1
-    glyph(196,2,48+n,26,1)
-    glyph(204,2,47,25,1)
-    glyph(212,2,52,25,1)
-    id=0
-    while id<30:
-        col=id
-        row=0
-        while col>=10:
-            col=col-10
-            row=row+1
+    n=get(PICKS)
+    number(188,2,n,26)
+    glyph(202,2,47,25,1)
+    number(211,2,10,26)
+    card=0
+    while card<20:
+        row=card>=10
+        col=card-row*10
         x=6+col*23
         y=14+row*23
-        icon(x,y,id)
-        if owned(id):rect(x+16,y+16,4,4,31)
-        id=id+1
-    sel=get(33)
-    col=sel
-    row=0
-    while col>=10:
-        col=col-10
-        row=row+1
+        icon(x,y,get(DECK+card))
+        owner=get(OWNERS+card)
+        if owner:
+            color=27
+            if owner==2:color=29
+            rect(x,y+17,21,4,color)
+        card=card+1
+    card=get(33)
+    sel=get(DECK+card)
+    row=card>=10
+    col=card-row*10
     x=5+col*23
     y=13+row*23
     rect(x,y,23,1,27)
     rect(x,y+22,23,1,27)
     rect(x,y,1,22,27)
     rect(x+22,y,1,22,27)
-    label(8,88,L_WNAME+sel,31,1)
-    label(8,100,L_WDESC+sel,25,1)
+    name=L_WNAME+sel
+    desc=L_WDESC+sel
+    if sel==34:
+        name=140
+        desc=141
+    label(8,66,name,31,1)
+    label(8,77,desc,25,1)
+    label(8,94,L_LOADOUT,27,1)
     i=0
-    while i<4:
-        slot=get(40+i)
-        if slot>=0:icon(8+i*26,114,slot)
+    while i<n:
+        icon(6+i*23,106,get(HAND+i))
         i=i+1
-    if n==4:label(8,142,L_SHOPGO,27,1)
-    else:label(8,142,L_SHOPHINT2,25,1)
+    if n==10:label(8,142,L_SHOPGO,27,1)
+    else:label(8,142,142,25,1)
+def trace_fresh():
+    if get(103)==0:return 0
+    who=get(128)
+    if get(6+who*3)!=get(124):return 0
+    if get(32)!=get(125):return 0
+    if tx(who)!=get(126):return 0
+    return 1
+def plot_line(x0,y0,x1,y1,c):
+    dx=absolute(x1-x0)
+    dy=absolute(y1-y0)
+    sx=1
+    if x0>x1:sx=-1
+    sy=1
+    if y0>y1:sy=-1
+    err=dx-dy
+    n=0
+    while (n<40)&((x0!=x1)|(y0!=y1)):
+        px(x0,y0,c)
+        e2=err<<1
+        if e2>-dy:
+            err=err-dy
+            x0=x0+sx
+        if e2<dx:
+            err=err+dx
+            y0=y0+sy
+        n=n+1
+    px(x1,y1,c)
+def draw_delta(x,y,d,c):
+    y=clamp(y,42,148)
+    x=clamp(x,2,204)
+    if d<0:
+        glyph(x,y,45,c,1)
+        x=x+6
+        d=-d
+    else:
+        if d>0:
+            glyph(x,y,43,c,1)
+            x=x+6
+    if d>=10:
+        glyph(x,y,49,c,1)
+        x=x+6
+        d=d-10
+    glyph(x,y,48+d,c,1)
+def draw_traces():
+    if get(103)==0:return 0
+    if get(0)==11:return 0
+    if (get(52)==1)&(get(0)==1)&(get(1)!=get(128)):return 0
+    dim=0
+    if trace_fresh()==0:dim=1
+    k=0
+    while k<5:
+        c=27
+        if k==2:c=31
+        if k>2:c=29
+        if dim:c=25
+        n=get(690+k)
+        i=1
+        while i<n:
+            plot_line(get(700+k*40+i-1),get(716+k*40+i-1),get(700+k*40+i),get(716+k*40+i),c)
+            i=i+1
+        if get(112+k)>=0:draw_delta(get(112+k)-6,get(118+k)-14+(k-2)*6,(k-2)*5,c)
+        k=k+1
+    return 1
+def draw_stake():
+    if get(52)!=3:return 0
+    x=get(84)
+    y=floorat(x)
+    rect(x,y-20,2,20,31)
+    px(x-3,y-20,31)
+    px(x+3,y-20,31)
+    px(x-2,y-19,26)
+    px(x+2,y-19,26)
+    return 1
 def draw_ghost():
     if get(0)!=1:return 0
+    if get(80+get(1)):return 0
+    if trace_fresh():return 0
     who=get(1)
     a=get(5+who*3)
     p=get(6+who*3)
+    w=get(7+who*3)
+    if (w==27)|(w==32):return 0
     ox=get(11)
     oy=get(12)
     ovx=get(13)
     ovy=get(14)
+    oa=get(15)
+    ob=get(16)
+    o72=get(72)
+    o73=get(73)
     launch(who,a,p)
+    setv(72,0)
+    setv(73,0)
+    limit=64
+    if w==6:limit=16
     i=0
-    while i<18:
-        advance(who,get(7+who*3))
-        ix=get(11)>>8
-        iy=get(12)>>8
-        if (i&2)==0:px(ix,iy,14)
+    result=0
+    while (i<limit)&(result==0):
+        result=advance(who,w)
+        if (i&3)==0:px(get(11)>>8,get(12)>>8,25)
         i=i+1
+    if result==1:
+        lx=get(11)>>8
+        ly=get(12)>>8
+        px(lx,ly,31)
+        px(lx-1,ly,31)
+        px(lx+1,ly,31)
+        px(lx,ly-1,31)
     setv(11,ox)
     setv(12,oy)
     setv(13,ovx)
     setv(14,ovy)
+    setv(15,oa)
+    setv(16,ob)
+    setv(72,o72)
+    setv(73,o73)
+    return 0
 def ring(x,y,rad,c):
     if rad<1:return 0
     i=0
@@ -1142,6 +1808,37 @@ def ring(x,y,rad,c):
         px(x-dx,y-dy,c)
         i=i+10
     return 0
+def stamp(addr,size,x,y,flip):
+    j=0
+    while j<size:
+        i=0
+        while i<size:
+            c=rb(addr+j*size+i)
+            if c:px(x+(i-(size>>1))*flip,y+j-(size>>1),c)
+            i=i+1
+        j=j+1
+def shock(w,x,y,rad):
+    if rad<1:return 0
+    c=wbyte(w,6)
+    rays=rb(ART+47616+w*4+2)
+    k=0
+    while k<rays:
+        angle=divide(k*360,rays)
+        dx=rad
+        dy=rad
+        if angle>=180:
+            dx=-dx
+            dy=-dy
+            angle=angle-180
+        if angle>90:
+            angle=180-angle
+            dx=-dx
+        xx=(dx*sine(90-angle))>>7
+        yy=(dy*sine(angle))>>7
+        px(x+xx,y+yy,c)
+        px(x+((xx*7)>>3),y+((yy*7)>>3),26)
+        k=k+1
+    ring(x,y,rad>>1,c)
 def draw(fresh):
     mode=get(0)
     if (mode==0)|(mode==7)|(mode==8)|(mode==9)|(mode==10):
@@ -1152,20 +1849,27 @@ def draw(fresh):
         elif mode==10:helpmenu()
         else:shop()
         return 0
-    if fresh:
+    if mode==11:
+        dma(LAND,FRAME,9600)
+        panel(12,46,216,68)
+        label(24,54,L_HANDOFF,31,1)
+        who=L_YOU
+        if get(1):who=L_P2
+        label(24,70,who,26,1)
+        label(24,86,L_PRESSA,27,1)
+        return 0
+    if fresh|(mode!=3)&(mode!=4):
         dma(LAND,FRAME,9600)
     else:
-        dma(33633024,FRAME,9600)
-    if fresh:
+        dma(CACHE,FRAME,9600)
+    if fresh|(mode!=3)&(mode!=4):
         tank(0,get(5))
         tank(1,get(8))
         hud()
-        if (mode==3)|(mode==4):dma(FRAME,33633024,9600)
-    if get(34)>0:
-        c=31
-        if (get(34)&1)==0:c=9
-        rect(0,0,240,160,c)
+        if (mode==3)|(mode==4):dma(FRAME,CACHE,9600)
     draw_particles()
+    draw_stake()
+    if (mode==1)|(mode==2)|(mode==3)|(mode==4):draw_traces()
     if mode==1:
         draw_ghost()
         marker=get(24)
@@ -1176,25 +1880,49 @@ def draw(fresh):
             px(marker+1,top-1,31)
         w=get(7+3*get(1))
         if w<0:w=0
-        if w>33:w=0
-        label(4,17,L_WDESC+w,31,1)
-        label(4,28,L_PLAYHINT,27,1)
-        glyph(168,28,48+(get(17)>>3),26,1)
-    elif mode==2:label(4,17,L_CPUAIM,29,1)
+        desc=L_WDESC+w
+        if w==34:desc=141
+        if get(52)==3:desc=L_STAKE
+        label(4,39,desc,31,1)
+        if get(103):
+            if trace_fresh():
+                label(4,49,L_ATPOWER,27,1)
+                number(64,49,get(124),26)
+            else:label(4,49,L_STALE,25,1)
+        else:label(4,49,L_PLAYHINT,27,1)
+
+    elif mode==2:label(4,39,L_CPUAIM,29,1)
     elif mode==3:
         w=get(54)
         col=wbyte(w,6)
+        if get(74):shock(w,get(19),get(20),1+((9-get(74))*get(55)>>3))
+        if get(102):
+            sign=1-get(1)*2
+            stamp(ART+851968+w*2048+196+(5-get(102))*225,15,get(100),get(101),sign)
+        if get(79):
+            k=0
+            while k<=16:
+                px(get(77)+(((tx(1-get(1))-get(77))*k)>>4),get(78)+(((get(68+1-get(1))-4-get(78))*k)>>4),col)
+                k=k+1
         i=0
-        while i<6:
+        while i<SHOT_COUNT:
             b=sbase(i)
             if get(b+5):
                 x=get(b)>>8
                 y=get(b+1)>>8
                 dx=get(b+2)
                 dy=get(b+3)
-                px(x-(dx>>8),y-(dy>>8),col)
-                px(x-((dx*3)>>9),y-((dy*3)>>9),col)
-                rect(x-1,y-1,3,3,31)
+                k=1
+                while k<=rb(ART+47616+w*4):
+                    px(x-((dx*k)>>9),y-((dy*k)>>9),col)
+                    k=k+1
+                if get(b+7):
+                    px(x,y,col)
+                    px(x+1,y,26)
+                else:
+                    sign=1
+                    if dx<0:sign=-1
+                    stamp(ART+851968+w*2048+((get(b+4)>>1)&3)*49,7,x,y,sign)
                 if y<14:px(x,15,31)
             i=i+1
     elif mode==4:
@@ -1205,14 +1933,14 @@ def draw(fresh):
         if age<0:age=0
         rad=2+((age*get(55))>>3)
         if rad>36:rad=36
-        col=9
+        col=wbyte(get(54),6)
         beh=wbyte(get(54),0)
         if wbyte(get(54),5):col=22
         if beh==12:col=29
         if beh==8:col=26
         if beh==11:col=31
         if (get(55)>0)&(x>=0)&(x<240)&(left>4):
-            ring(x,y,rad,col)
+            shock(get(54),x,y,rad)
             if rad>6:ring(x,y,rad>>1,31)
             k=1+(age>>1)
             i=0
@@ -1222,41 +1950,54 @@ def draw(fresh):
                 px(x+k*a,y+(k*b>>1),31)
                 px(x+(k*a>>1),y+k*b,col)
                 i=i+1
-        if get(22)>0:
-            label(4,17,L_POINTS,26,1)
-            number(46,17,get(22),31)
-        else:label(4,17,L_MISS,25,1)
-    if get(35)>0:
+        if get(91):label(4,39,L_DIGS,26,1)
+        elif (get(52)==3)&(get(87)==1):
+            if absolute(get(19)-get(84))<=12:label(4,39,L_NICE,31,1)
+            else:label(4,39,L_MISS,25,1)
+        elif get(22)!=0:
+            label(4,39,L_POINTS,26,1)
+            number(46,39,get(22),31)
+        elif wbyte(get(54),7)==0:label(4,39,145,25,1)
+        else:label(4,39,L_MISS,25,1)
+    if (mode==4)&(get(35)>0):
         c=31
         if get(35)<15:c=26
         number(get(37),get(38),get(36),c)
-        glyph(get(37)-6,get(38),43,c,1)
-    elif mode==5:
+        if get(36)>0:glyph(get(37)-6,get(38),43,c,1)
+    if mode==5:
         panel(20,28,200,104)
         label(84,36,L_PAUSED,31,2)
         label(66,58,L_RESUME,26,1)
         label(57,74,L_MUSHELP,25,1)
         label(93,92,L_MUSOFF-get(28),27,1)
     elif mode==6:
-        panel(12,30,216,108)
-        msg=L_DRAW
-        x=66
-        if get(3)>get(4):msg=L_RANGEWON
-        if get(3)<get(4):
-            msg=L_CPUWINS
-            x=72
-            if get(52)==1:
-                msg=L_P2WINS
-                x=78
-        label(x,38,msg,31,2)
-        label(36,68,L_YOU,27,1)
-        number(60,68,get(3),26)
-        foe=L_CPU
-        if get(52)==1:foe=L_P2
-        label(112,68,foe,29,1)
-        number(136,68,get(4),26)
-        label(90,90,L_REMATCH,26,1)
-        label(90,106,L_AGAIN,25,1)
+        panel(12,30,216,116)
+        if get(52)==3:
+            label(72,40,L_RANGE,31,2)
+            label(36,72,L_NICE,26,1)
+            number(96,72,get(85),31)
+            label(120,72,L_STAKE,25,1)
+            number(36,92,get(86),26)
+            label(42,112,144,25,1)
+        else:
+            msg=L_DRAW
+            x=66
+            if get(3)>get(4):msg=L_RANGEWON
+            if get(3)<get(4):
+                msg=L_CPUWINS
+                x=72
+                if get(52)==1:
+                    msg=L_P2WINS
+                    x=78
+            label(x,38,msg,31,2)
+            label(36,68,L_YOU,27,1)
+            number(60,68,get(3),26)
+            foe=L_CPU
+            if get(52)==1:foe=L_P2
+            label(112,68,foe,29,1)
+            number(136,68,get(4),26)
+            label(42,95,L_REMATCH,26,1)
+            label(42,111,144,25,1)
 def main():
     i=0
     while i<32:
@@ -1289,6 +2030,7 @@ def main():
     prev=0
     page=0
     previous=-1
+    lastmode=-1
     while 1:
         keys=(rh(IO+304)^1023)&1023
         hit=keys&(prev^1023)
@@ -1297,24 +2039,28 @@ def main():
         step(keys,hit)
         music()
         sfx_tick()
-        shake()
         mode=get(0)
         key=mode+(get(27)<<3)+(get(28)<<5)+(get(39)<<7)
         if mode==1:
             who=get(1)
-            key=key+(get(5+who*3)<<6)+(get(6+who*3)<<13)+(get(7+who*3)<<20)+get(56+who)+(get(17)<<2)
+            key=key+(get(5+who*3)<<6)+(get(6+who*3)<<13)+(get(7+who*3)<<20)+get(56+who)+(get(MOVES+who)<<2)
         if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
         if (mode==0)|(mode==8):key=key+(get(45)<<8)
         if mode==7:key=key+((get(63)&255)<<8)
-        fresh=key!=previous
+        fresh=(mode!=lastmode)|(key!=previous)|get(75)
+        setv(75,0)
         redraw=fresh|(mode==3)|(mode==4)|(get(34)>0)|(get(35)>0)
+        if mode==6:setv(35,0)
         if redraw:
             draw(fresh)
             dst=0x0600a000
             if page:dst=0x06000000
             dma(FRAME,dst,9600)
         previous=key
+        lastmode=mode
         while rh(IO+6)>=160:passwait=0
         while rh(IO+6)<160:passwait=0
         if redraw:page=1-page
+        wh(IO+80,196)
+        wh(IO+84,clamp(get(34),0,3))
         wh(IO,0x404+(page<<4))

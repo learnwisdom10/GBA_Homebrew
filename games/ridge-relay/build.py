@@ -57,27 +57,42 @@ class Function:
                 self.block(s.body);self.emit('br label %'+(test if isinstance(s,ast.While) else end))
                 self.lines.append(other+':');self.block(s.orelse);self.emit('br label %'+end);self.lines.append(end+':')
             else:raise ValueError(ast.dump(s))
-lib=C.CDLL(ctypes.util.find_library('LLVM-19') or ctypes.util.find_library('LLVM-17') or ctypes.util.find_library('LLVM-15') or 'libLLVM.so.19.1')
-P=C.c_void_p; S=C.c_char_p; I=C.c_int
-def api(name,ret,*types):
-    f=getattr(lib,'LLVM'+name);f.restype=ret;f.argtypes=list(types);return f
-for x in ['TargetInfo','Target','TargetMC','AsmPrinter','AsmParser']:api('InitializeARM'+x,None)()
-ctx=api('ContextCreate',P)()
-ir=('target triple = "armv4t-none-eabi"\n'+'\n'.join('\n'.join(Function(n).lines) for n in funcs.values())).encode()
-buf=api('CreateMemoryBufferWithMemoryRangeCopy',P,S,C.c_size_t,S)(ir,len(ir),b'game')
-mod=P();err=S()
-def check(code):
-    if code:raise RuntimeError(err.value)
-check(api('ParseIRInContext',I,P,P,C.POINTER(P),C.POINTER(S))(ctx,buf,C.byref(mod),C.byref(err)))
-target=P();triple=b'armv4t-none-eabi'
-check(api('GetTargetFromTriple',I,S,C.POINTER(P),C.POINTER(S))(triple,C.byref(target),C.byref(err)))
-machine=api('CreateTargetMachine',P,P,S,S,S,I,I,I)(target,triple,b'arm7tdmi',b'',2,1,0)
-options=api('CreatePassBuilderOptions',P)()
-res=api('RunPasses',P,P,S,P,P)(mod,b'default<O1>',machine,options)
-assert not res
-obj=root/'game.o'
-check(api('TargetMachineEmitToFile',I,P,P,S,I,C.POINTER(S))(machine,mod,str(obj).encode(),1,C.byref(err)))
-data=obj.read_bytes()
+ir=('target triple = "armv4t-none-eabi"\n'+'\n'.join('\n'.join(Function(n).lines) for n in funcs.values()))
+try:
+    from llvmlite import binding as llvm
+except ImportError:
+    lib=C.CDLL(ctypes.util.find_library('LLVM-19') or ctypes.util.find_library('LLVM-17') or ctypes.util.find_library('LLVM-15') or 'libLLVM.so.19.1')
+    P=C.c_void_p; S=C.c_char_p; I=C.c_int
+    def api(name,ret,*types):
+        f=getattr(lib,'LLVM'+name);f.restype=ret;f.argtypes=list(types);return f
+    for x in ['TargetInfo','Target','TargetMC','AsmPrinter','AsmParser']:api('InitializeARM'+x,None)()
+    ctx=api('ContextCreate',P)()
+    ir=ir.encode()
+    buf=api('CreateMemoryBufferWithMemoryRangeCopy',P,S,C.c_size_t,S)(ir,len(ir),b'game')
+    mod=P();err=S()
+    def check(code):
+        if code:raise RuntimeError(err.value)
+    check(api('ParseIRInContext',I,P,P,C.POINTER(P),C.POINTER(S))(ctx,buf,C.byref(mod),C.byref(err)))
+    target=P();triple=b'armv4t-none-eabi'
+    check(api('GetTargetFromTriple',I,S,C.POINTER(P),C.POINTER(S))(triple,C.byref(target),C.byref(err)))
+    machine=api('CreateTargetMachine',P,P,S,S,S,I,I,I)(target,triple,b'arm7tdmi',b'',2,1,0)
+    options=api('CreatePassBuilderOptions',P)()
+    res=api('RunPasses',P,P,S,P,P)(mod,b'default<O1>',machine,options)
+    assert not res
+    obj=root/'game.o'
+    check(api('TargetMachineEmitToFile',I,P,P,S,I,C.POINTER(S))(machine,mod,str(obj).encode(),1,C.byref(err)))
+    data=obj.read_bytes()
+    obj.unlink()
+else:
+    llvm.initialize_all_targets()
+    llvm.initialize_all_asmprinters()
+    module=llvm.parse_assembly(ir)
+    module.verify()
+    machine=llvm.Target.from_triple(module.triple).create_target_machine(cpu='arm7tdmi',reloc='static')
+    pipeline=llvm.create_pass_builder(machine,llvm.PipelineTuningOptions(speed_level=1))
+    pipeline.getModulePassManager().run(module,pipeline)
+    data=machine.emit_object(module)
+
 shoff=struct.unpack_from('<I',data,32)[0];size,count,names=struct.unpack_from('<HHH',data,46)
 sections=[struct.unpack_from('<10I',data,shoff+i*size) for i in range(count)]
 def section(s):return data[s[4]:s[4]+s[5]]
@@ -111,5 +126,6 @@ rom.extend(assets())
 minimum_cartridge_size = 512 * 1024
 cartridge_size = 1 << (max(len(rom), minimum_cartridge_size) - 1).bit_length()
 rom.extend(b'\xff' * (cartridge_size - len(rom)))
-(root/'RidgeRelay.gba').write_bytes(rom);obj.unlink()
+assert len(rom)<=5*1024*1024
+(root/'RidgeRelay.gba').write_bytes(rom)
 print('ROM',len(rom),'bytes, code',len(code))
