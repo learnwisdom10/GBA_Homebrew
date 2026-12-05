@@ -17,7 +17,9 @@ From Play:
 
 L/R moves through unspent guns. Hold B and tap Left or Right to spend a move. A buried tank cannot aim: A digs out and that is the turn. The gun stays in the rack.
 
-Direct hits score the weapon's peak. Near hits score less. Hitting yourself costs points. Sniper pays 100 only on a direct hit. Dirt and walls score nothing. Wind can change between your turns, except the turn after a tracer, which keeps the wind you measured.
+Direct hits score the weapon's peak. A near hit scores less as it gets farther from the tank. Hitting your own tank scores the same amount, negative, and the number floats up in red. A hit on the other tank floats up in white. Dirt, walls, and Tracer score nothing.
+
+A typical aimed shot is about 40. Big Shot is 50. Sniper is 75, and only on a direct hit. A beam or a homing round pays less because it is easier to connect. Tommy Gun is 4 a round so a burst cannot outscore the match by itself. Napalm and hail pay more per drop than they used to, and the burrow guns pay less than a shot you had to aim.
 
 ## Tracer
 Tracer spends the turn to draw five arcs, labeled `+10 +5 0 -5 -10`. The `0` is the angle you just fired. Add that number to the angle to land where that arc ended. `AT POWER` is the power those arcs were fired at. Change power, move the tank, or get a new wind and the arcs go dim and read `STALE MARKS`.

@@ -78,6 +78,7 @@ L_ANGLE=18
 L_POWER=19
 L_SHELL=20
 L_RIGHTSONG=13
+L_BEST=15
 L_SOUND=14
 L_BEST=15
 def get(i):
@@ -150,27 +151,22 @@ def number(x,y,v,c):
         glyph(x,y,45,c,1)
         x=x+6
         v=-v
-    if v>=1000:
-        n=divide(v,1000)
-        glyph(x,y,48+n,c,1)
-        x=x+6
-        v=v-n*1000
-        glyph(x,y,48+divide(v,100),c,1)
-        x=x+6
-        v=v-divide(v,100)*100
+    shown=0
     if v>=100:
-        h=0
-        while v>=100:
-            h=h+1
-            v=v-100
+        h=divide(v,100)
+        if h>9:h=9
         glyph(x,y,48+h,c,1)
         x=x+6
+        v=v-h*100
+        shown=1
     t=0
     while v>=10:
         t=t+1
         v=v-10
-    glyph(x,y,48+t,c,1)
-    glyph(x+6,y,48+v,c,1)
+    if (t>0)|shown:
+        glyph(x,y,48+t,c,1)
+        x=x+6
+    glyph(x,y,48+v,c,1)
 def sine(a):
     sign=1
     if a<0:
@@ -380,10 +376,18 @@ def load_high():
     s=rb(SRAM)
     if s==0xAA:return rb(SRAM+1)+(rb(SRAM+2)<<8)
     return 0
+def load_letter(i):
+    if rb(SRAM)!=0xAA:return 0
+    c=rb(SRAM+3+i)
+    if c>25:return 0
+    return c
 def save_high(sc):
     wb(SRAM,0xAA)
     wb(SRAM+1,sc&255)
     wb(SRAM+2,(sc>>8)&255)
+    wb(SRAM+3,get(97)&255)
+    wb(SRAM+4,get(98)&255)
+    wb(SRAM+5,get(99)&255)
 # Particle system: 12 particles starting at slot 140. Each uses 6 slots: x,y,vx,vy,life,color
 def spawn_particles(x,y,n,kind):
     i=0
@@ -432,7 +436,12 @@ def draw_particles():
             if (life&1)==0:px(ix+1,iy,c)
         i=i+1
 def newgame():
+    live=get(31)
+    if get(93):setv(31,get(96))
+    else:setv(96,live)
     terrain()
+    if get(93):setv(31,(live+1013904223)&2147483647)
+    setv(93,0)
     setv(56,32)
     setv(57,208)
     setv(68,floorat(32))
@@ -643,30 +652,100 @@ def blast(x,y,r,build):
                         if rb(LAND+addr+240)!=253:wb(LAND+addr+240,24)
             i=i+1
         j=j+1
+def clear_floaters():
+    i=0
+    while i<6:
+        setv(860+i*4+3,0)
+        i=i+1
+def spawn_floater(x,y,pts):
+    if pts==0:return 0
+    slot=0
+    i=0
+    while i<6:
+        if get(860+i*4+3)<=0:slot=i
+        i=i+1
+    setv(860+slot*4,clamp(x-6,2,200))
+    setv(860+slot*4+1,clamp(y,18,130))
+    setv(860+slot*4+2,pts)
+    setv(860+slot*4+3,52)
+    return 1
+def tick_floaters():
+    i=0
+    while i<6:
+        life=get(860+i*4+3)
+        if life>0:
+            setv(860+i*4+3,life-1)
+            if (life&1)==0:
+                y=get(860+i*4+1)
+                if y>10:setv(860+i*4+1,y-1)
+            setv(75,1)
+        i=i+1
+def draw_score(x,y,v,c):
+    if v<0:
+        glyph(x,y,45,c,1)
+        x=x+6
+        v=-v
+    if v>=100:
+        h=divide(v,100)
+        if h>9:h=9
+        glyph(x,y,48+h,c,1)
+        x=x+6
+        v=v-h*100
+        glyph(x,y,48+divide(v,10),c,1)
+        x=x+6
+        glyph(x,y,48+(v-divide(v,10)*10),c,1)
+        return 0
+    if v>=10:
+        glyph(x,y,48+divide(v,10),c,1)
+        x=x+6
+        v=v-divide(v,10)*10
+    glyph(x,y,48+v,c,1)
+def draw_floaters():
+    i=0
+    while i<6:
+        life=get(860+i*4+3)
+        if life>0:
+            v=get(860+i*4+2)
+            c=26
+            if v<0:c=30
+            x=get(860+i*4)
+            y=get(860+i*4+1)
+            draw_score(x,y,v,c)
+            rise=(52-life)>>1
+            ax=x+6
+            ay=y+rise+9
+            px(ax-2,ay-2,27)
+            px(ax+2,ay-2,27)
+            px(ax-1,ay-1,27)
+            px(ax+1,ay-1,27)
+            px(ax,ay,27)
+        i=i+1
 def addpts(x,y,w,r):
     peak=wbyte(w,7)
     if peak==0:return 0
     side=0
-    pts=0
+    total=0
     while side<2:
         dx=absolute(x-tx(side))
-        dy=absolute(y-get(68+side)+4)
-        if (dx<8)&(dy<6):
-            pts=peak
-            if side==get(1):pts=-pts
-            side=2
+        dy=absolute(y-(get(68+side)-6))
+        pts=0
+        if (dx<10)&(dy<8):pts=peak
         elif w!=11:
-            # The reference uses distance to tank center outside the hull.
-            reach=r+4
+            reach=r+6
             d2=dx*dx+dy*dy
-            if d2<reach*reach:
+            if (d2<reach*reach)&(d2<1024):
                 dist=rb(ART+48000+d2)
-                value=peak-divide(peak*dist,reach)
-                if side==get(1):value=-value
-                pts=pts+value
+                pts=peak-divide(peak*dist,reach)
+        if pts>0:
+            if side==get(1):pts=-pts
+            total=total+pts
+            spawn_floater(tx(side),get(68+side)-22,pts)
+            if absolute(pts)>=18:setv(94,3)
         side=side+1
-    setv(22,get(22)+pts)
-    setv(3+get(1),get(3+get(1))+pts)
+    if total!=0:
+        setv(22,get(22)+total)
+        setv(3+get(1),get(3+get(1))+total)
+    return total
 def pillar(x,y,h):
     j=0
     while j<h:
@@ -1176,21 +1255,34 @@ def shots_left():
         if get(sbase(i)+5):n=n+1
         i=i+1
     return n
+def finish_match():
+    if (get(52)==0)|(get(52)==1):
+        best=get(3)
+        if get(4)>best:best=get(4)
+        if best>load_high():
+            setv(102,best)
+            setv(97,0)
+            setv(98,0)
+            setv(99,0)
+            setv(100,0)
+            setv(0,12)
+            return 0
+    setv(0,6)
 def endvolley():
     setv(35,0)
-    if get(22)!=0:setv(35,36)
-    setv(36,get(22))
-    setv(37,clamp(get(19)-8,9,210))
-    setv(38,clamp(get(20)-12,50,126))
-    if get(22)>=50:setv(34,2)
-    if get(3)>load_high():save_high(get(3))
+    if absolute(get(22))>=40:setv(34,2)
     setv(0,4)
-    setv(18,34)
+    setv(18,16)
+    if get(22)!=0:setv(18,26)
+    if absolute(get(22))>=40:setv(18,34)
     if (get(52)==3)&(get(87)==0):setv(18,14)
     if (get(1)==1)&(get(54)!=6):
         setv(110,get(19)-tx(0))
         setv(111,get(8))
 def fly():
+    if get(94)>0:
+        setv(94,get(94)-1)
+        return 0
     setv(616,get(616)+1)
     if get(74)>0:setv(74,get(74)-1)
     if get(79)>0:setv(79,get(79)-1)
@@ -1291,6 +1383,8 @@ def tommy_round(index):
     muzzle(26)
 def fire():
     who=get(1)
+    clear_floaters()
+    setv(94,0)
     if get(80+who):
         dig_out(who)
         setv(91,1)
@@ -1442,8 +1536,29 @@ def step(keys,hit):
         if hit&8:setv(0,get(26))
         return 0
     if mode==6:
-        if hit&2:setv(0,0)
-        elif hit&9:newgame()
+        if hit&8:setv(0,0)
+        elif hit&2:
+            setv(93,1)
+            newgame()
+        elif hit&1:newgame()
+        return 0
+    if mode==12:
+        i=get(100)
+        if i<0:i=0
+        if i>2:i=2
+        if hit&16:
+            n=get(97+i)+1
+            if n>25:n=0
+            setv(97+i,n)
+        if hit&32:
+            n=get(97+i)-1
+            if n<0:n=25
+            setv(97+i,n)
+        if hit&1:
+            if i>=2:
+                save_high(get(102))
+                setv(0,6)
+            else:setv(100,i+1)
         return 0
     if hit&8:
         setv(26,mode)
@@ -1511,7 +1626,7 @@ def step(keys,hit):
                         setv(0,2)
                 elif get(52)==1:setv(0,11)
                 else:setv(0,1)
-            elif get(2)>=10:setv(0,6)
+            elif get(2)>=10:finish_match()
             else:
                 setv(2,get(2)+1)
                 setv(1,0)
@@ -1526,6 +1641,7 @@ def step(keys,hit):
         setv(35,get(35)-1)
         setv(38,get(38)-1)
     update_particles()
+    tick_floaters()
     setv(25,get(25)+1)
 def panel(x,y,w,h):
     rect(x,y,w,h,0)
@@ -1559,6 +1675,7 @@ def hud():
         rect(clamp(tip,0,218),6,length,1,31)
         px(tip,5,31)
         px(tip,7,31)
+def hud_gun():
     top=14
     rect(0,top,240,24,0)
     rect(0,top,240,1,3)
@@ -1583,8 +1700,15 @@ def hud():
 def mark(x,y,on):
     if on:rect(x,y+2,8,8,31)
 def title():
-    rect(0,0,240,160,0)
     blit(EXART+3101,160,40,40,8,0)
+    if rb(SRAM)==0xAA:
+        label(8,50,L_BEST,25,1)
+        number(40,50,load_high(),26)
+        glyph(78,50,65+load_letter(0),31,1)
+        glyph(86,50,65+load_letter(1),31,1)
+        glyph(94,50,65+load_letter(2),31,1)
+    rect(36,74,168,18,0)
+    rect(36,106,176,18,0)
     mark(28,78,get(45)==0)
     c=26
     if get(45)==0:c=31
@@ -1739,7 +1863,14 @@ def draw_traces():
         while i<n:
             plot_line(get(700+k*40+i-1),get(716+k*40+i-1),get(700+k*40+i),get(716+k*40+i),c)
             i=i+1
-        if get(112+k)>=0:draw_delta(get(112+k)-6,get(118+k)-14+(k-2)*6,(k-2)*5,c)
+        if get(112+k)>=0:
+            ly=get(118+k)-16+(k-2)*8
+            if k==2:ly=get(118+k)-12
+            else:
+                if absolute(get(112+k)-get(112+2))<16:
+                    if ly>get(118+2)-24:ly=get(118+2)-26
+            if ly<40:ly=40
+            draw_delta(get(112+k)-6,ly,(k-2)*5,c)
         k=k+1
     return 1
 def draw_stake():
@@ -1841,7 +1972,23 @@ def shock(w,x,y,rad):
     ring(x,y,rad>>1,c)
 def draw(fresh):
     mode=get(0)
-    if (mode==0)|(mode==7)|(mode==8)|(mode==9)|(mode==10):
+    if mode==0:
+        dma(LAND,FRAME,9600)
+        title()
+        return 0
+    if mode==12:
+        rect(0,0,240,160,0)
+        label(78,28,L_BEST,31,2)
+        number(96,52,get(102),26)
+        i=0
+        while i<3:
+            c=25
+            if i==get(100):c=31
+            glyph(78+i*16,78,65+get(97+i),c,2)
+            i=i+1
+        label(84,120,L_STARTPLAY,27,1)
+        return 0
+    if (mode==7)|(mode==8)|(mode==9)|(mode==10):
         rect(0,0,240,160,0)
         if mode==0:title()
         elif mode==8:playmenu()
@@ -1851,12 +1998,12 @@ def draw(fresh):
         return 0
     if mode==11:
         dma(LAND,FRAME,9600)
-        panel(12,46,216,68)
-        label(24,54,L_HANDOFF,31,1)
+        rect(0,0,240,22,0)
+        label(8,3,L_HANDOFF,31,1)
         who=L_YOU
         if get(1):who=L_P2
-        label(24,70,who,26,1)
-        label(24,86,L_PRESSA,27,1)
+        label(128,3,who,26,1)
+        if (get(25)&16)==0:label(8,12,L_PRESSA,27,1)
         return 0
     if fresh|(mode!=3)&(mode!=4):
         dma(LAND,FRAME,9600)
@@ -1864,10 +2011,15 @@ def draw(fresh):
         dma(CACHE,FRAME,9600)
     if fresh|(mode!=3)&(mode!=4):
         tank(0,get(5))
-        tank(1,get(8))
+        aim=get(8)
+        if mode==2:
+            if get(25)&2:aim=aim+2
+        tank(1,clamp(aim,0,180))
         hud()
+        if (mode==1)|(mode==2):hud_gun()
         if (mode==3)|(mode==4):dma(FRAME,CACHE,9600)
     draw_particles()
+    draw_floaters()
     draw_stake()
     if (mode==1)|(mode==2)|(mode==3)|(mode==4):draw_traces()
     if mode==1:
@@ -1998,6 +2150,7 @@ def draw(fresh):
             number(136,68,get(4),26)
             label(42,95,L_REMATCH,26,1)
             label(42,111,144,25,1)
+            label(42,127,L_BACK,25,1)
 def main():
     i=0
     while i<32:
@@ -2049,7 +2202,7 @@ def main():
         if mode==7:key=key+((get(63)&255)<<8)
         fresh=(mode!=lastmode)|(key!=previous)|get(75)
         setv(75,0)
-        redraw=fresh|(mode==3)|(mode==4)|(get(34)>0)|(get(35)>0)
+        redraw=fresh|(mode==2)|(mode==3)|(mode==4)|(mode==11)|(mode==12)|(get(34)>0)|(get(35)>0)
         if mode==6:setv(35,0)
         if redraw:
             draw(fresh)

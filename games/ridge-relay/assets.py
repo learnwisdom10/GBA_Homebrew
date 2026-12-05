@@ -2,44 +2,44 @@
 from PIL import Image,ImageDraw,ImageFont
 import math,random,struct
 palette=['080e21','111d37','223752','334969','465779','645773','845c70','a36c70','cc846e','efab79','ffd397','fff0bb','24394b','365062','45657a','547a82','2c4c4a','3e6956','64916a','90b476','bcd485','131d32','253245','39484d','52615b','719076','e8efdc','73e3cd','38acac','e99777','de605c','ffdc74']
-labels=['RIDGE RELAY','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES SOUND','A OR START FOR REMATCH','YOU WIN','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','WEDGE ON IMPACT','THIRTEEN TURNING WARHEADS','THREE WAVES OF WEB STRANDS','TINY HIT BIG SCORE','BUILDS A WALL','BUILDS A V OF DIRT','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','BURSTS NEAR A TANK','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','TWELVE ROUNDS IN A STREAM','CLEARS A HUGE CRATER','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','STRIPS A WIDE AREA','CARVES A MOAT AROUND YOU','DIRT THAT BOUNCES','P2','P2 WINS','BORER','DRILLS ALONG ENTRY ANGLE','A PICK   B RANDOM DRAFT','MOVES','B TITLE SCREEN','SHOT COMPLETE','HAND THE SP OVER','PRESS A TO AIM','BURIED','A DIGS OUT','STALE MARKS','AT POWER','RANGE','HIT THE STAKE','NICE HIT','TWO PLAYERS']
+labels=['RIDGE RELAY','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES SOUND','A NEW RIDGE','YOU WIN','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','WEDGE ON IMPACT','THIRTEEN TURNING WARHEADS','THREE WAVES OF WEB STRANDS','TINY HIT BIG SCORE','BUILDS A WALL','BUILDS A V OF DIRT','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','BURSTS NEAR A TANK','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','TWELVE ROUNDS IN A STREAM','CLEARS A HUGE CRATER','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','STRIPS A WIDE AREA','CARVES A MOAT AROUND YOU','DIRT THAT BOUNCES','P2','P2 WINS','BORER','DRILLS ALONG ENTRY ANGLE','A PICK   B RANDOM DRAFT','MOVES','B SAME RIDGE','SHOT COMPLETE','HAND THE SP OVER','PRESS A TO AIM','BURIED','A DIGS OUT','STALE MARKS','AT POWER','RANGE','HIT THE STAKE','NICE HIT','TWO PLAYERS']
 # Behavior, crater radius, count, guidance, skips, material, color, peak points.
 guns=[
-    (0, 10, 1, 0, 0, 0, 220, 60),  # SINGLE SHOT
-    (0, 16, 1, 0, 0, 0, 221, 30),  # BIG SHOT
-    (1, 8, 3, 0, 0, 0, 222, 20),  # 3 SHOT
-    (1, 8, 5, 0, 0, 0, 223, 20),  # 5 SHOT
-    (2, 7, 1, 0, 4, 0, 224, 10),  # JACKHAMMER
-    (3, 14, 1, 1, 0, 0, 225, 40),  # HEATSEEKER
+    (0, 10, 1, 0, 0, 0, 220, 40),  # SINGLE SHOT
+    (0, 16, 1, 0, 0, 0, 221, 50),  # BIG SHOT
+    (1, 8, 3, 0, 0, 0, 222, 16),  # 3 SHOT
+    (1, 8, 5, 0, 0, 0, 223, 12),  # 5 SHOT
+    (2, 7, 1, 0, 4, 0, 224, 16),  # JACKHAMMER
+    (3, 14, 1, 1, 0, 0, 225, 30),  # HEATSEEKER
     (1, 0, 5, 0, 0, 0, 226, 0),  # TRACER
-    (4, 8, 6, 0, 0, 0, 227, 20),  # PILE DRIVER
+    (4, 8, 6, 0, 0, 0, 227, 22),  # PILE DRIVER
     (5, 18, 1, 0, 0, 0, 228, 0),  # DIRT MOVER
-    (6, 6, 5, 0, 0, 0, 229, 20),  # CRAZY IVAN
-    (7, 6, 4, 0, 0, 0, 230, 20),  # SPIDER
-    (8, 1, 1, 0, 0, 0, 231, 100),  # SNIPER
+    (6, 6, 5, 0, 0, 0, 229, 10),  # CRAZY IVAN
+    (7, 6, 4, 0, 0, 0, 230, 10),  # SPIDER
+    (8, 1, 1, 0, 0, 0, 231, 75),  # SNIPER
     (9, 14, 1, 0, 0, 2, 232, 0),  # MAGIC WALL
     (10, 8, 1, 0, 0, 1, 233, 0),  # DIRT SLINGER
-    (11, 6, 1, 0, 0, 0, 234, 40),  # ZAPPER
-    (12, 6, 6, 0, 0, 0, 235, 3),  # NAPALM
-    (13, 5, 5, 0, 0, 0, 236, 3),  # HAIL STORM
-    (14, 10, 1, 0, 8, 0, 237, 50),  # GROUND HOG
-    (15, 8, 1, 0, 10, 0, 238, 50),  # WORM
-    (16, 8, 1, 2, 8, 0, 239, 30),  # HOMING WORM
-    (17, 9, 1, 0, 4, 0, 240, 40),  # SKIPPER
-    (18, 7, 4, 0, 0, 0, 241, 20),  # CHAIN REACT
-    (19, 12, 4, 0, 0, 0, 242, 30),  # PINEAPPLE
-    (20, 4, 5, 0, 0, 0, 243, 5),  # FIRECRACKER
-    (21, 12, 1, 2, 0, 0, 244, 20),  # HOMING MISS
+    (11, 6, 1, 0, 0, 0, 234, 20),  # ZAPPER
+    (12, 6, 6, 0, 0, 0, 235, 8),  # NAPALM
+    (13, 5, 5, 0, 0, 0, 236, 6),  # HAIL STORM
+    (14, 10, 1, 0, 8, 0, 237, 28),  # GROUND HOG
+    (15, 8, 1, 0, 10, 0, 238, 24),  # WORM
+    (16, 8, 1, 2, 8, 0, 239, 20),  # HOMING WORM
+    (17, 9, 1, 0, 4, 0, 240, 28),  # SKIPPER
+    (18, 7, 4, 0, 0, 0, 241, 12),  # CHAIN REACT
+    (19, 12, 4, 0, 0, 0, 242, 16),  # PINEAPPLE
+    (20, 4, 5, 0, 0, 0, 243, 8),  # FIRECRACKER
+    (21, 12, 1, 2, 0, 0, 244, 26),  # HOMING MISS
     (22, 12, 1, 0, 0, 1, 245, 0),  # DIRTBALL
-    (23, 3, 12, 0, 0, 0, 246, 20),  # TOMMY GUN
+    (23, 3, 12, 0, 0, 0, 246, 4),  # TOMMY GUN
     (24, 26, 1, 0, 0, 0, 247, 0),  # MTN MOVER
     (26, 6, 5, 0, 0, 0, 248, 10),  # SCATTER
-    (25, 12, 1, 0, 0, 0, 249, 60),  # CRUISER
-    (30, 12, 2, 0, 0, 0, 250, 30),  # SUPER STAR
+    (25, 12, 1, 0, 0, 0, 249, 34),  # CRUISER
+    (30, 12, 2, 0, 0, 0, 250, 20),  # SUPER STAR
     (24, 20, 1, 0, 0, 0, 251, 0),  # EARTH MOVER
     (27, 18, 1, 0, 0, 1, 252, 0),  # ISLAND
     (28, 12, 1, 0, 0, 3, 253, 0),  # BOUNCY DIRT
-    (29, 8, 1, 0, 0, 0, 254, 30),  # BORER
+    (29, 8, 1, 0, 0, 0, 254, 22),  # BORER
 ]
 # Projectile silhouette, exhaust length, muzzle rays, impact rays, debris speed.
 # Tuples are in shop order. Ray counts are authored so related guns share a
@@ -126,15 +126,17 @@ def extra_art(put, patterns):
     put(0xA0000, blob)
     def tank_sprite(body, glass):
         im=Image.new('L',(28,16)); d=ImageDraw.Draw(im)
-        d.rectangle((1,11,26,14), fill=21)
-        d.rectangle((3,7,24,12), fill=body)
-        d.polygon([(7,7),(10,3),(20,3),(22,7)], fill=body)
-        d.rectangle((11,4,18,7), fill=glass)
-        d.rectangle((4,8,23,9), fill=26)
-        for x in (4,10,16,21):
-            d.rectangle((x,12,x+3,15), fill=25)
+        d.rectangle((1,12,26,15), fill=21)
+        for x in (2,7,12,17,22):
+            d.rectangle((x,12,x+3,14), fill=25)
             d.point((x+1,13), fill=11)
-        d.point((24,8), fill=31)
+        d.polygon([(4,12),(6,8),(22,8),(24,12)], fill=body)
+        d.rectangle((5,9,22,11), fill=body)
+        d.rectangle((6,9,20,9), fill=26)
+        d.polygon([(10,8),(12,4),(20,4),(22,8)], fill=body)
+        d.rectangle((14,5,19,7), fill=glass)
+        d.rectangle((19,5,27,6), fill=26)
+        d.point((26,5), fill=31)
         return im.tobytes()
     tanks=tank_sprite(27,11)+tank_sprite(29,31)
     if len(tanks)!=2*28*16:raise SystemExit('tanks')
@@ -248,16 +250,22 @@ def assets():
     # with silence because FIFO requests continue until the next game tick.
     launches=[0,0,0,0,11,7,14,0,10,12,12,14,9,10,8,0,15,0,0,7,11,0,12,5,7,10,16,0,0,12,12,10,9,11,10]
     impacts=[2,4,1,1,1,3,14,2,10,17,17,13,9,10,8,6,15,3,2,2,11,17,17,5,3,10,1,4,12,3,13,4,9,11,10]
-    cursor=0x36000
-    for phase,sources in enumerate((launches,impacts)):
-        for w,idx in enumerate(sources):
-            src=samples[idx]
-            rate=218+2*((w*13)%43)+phase
-            pcm=bytes(src[i*rate//256] for i in range(len(src)*256//rate))
-            put(0xe000+8*(phase*len(guns)+w),struct.pack('<II',cursor,len(pcm)))
-            put(cursor,pcm+bytes(2048))
-            cursor=(cursor+len(pcm)+2051)&~3
-    assert cursor<=0xd0000
+    cue_path=Path(__file__).with_name('cues.bin')
+    if cue_path.exists():
+        blob=cue_path.read_bytes()
+        put(0xe000,blob[:560])
+        put(0x36000,blob[560:560+434176])
+    else:
+        cursor=0x36000
+        for phase,sources in enumerate((launches,impacts)):
+            for w,idx in enumerate(sources):
+                src=samples[idx]
+                rate=218+2*((w*13)%43)+phase
+                pcm=bytes(src[i*rate//256] for i in range(len(src)*256//rate))
+                put(0xe000+8*(phase*len(guns)+w),struct.pack('<II',cursor,len(pcm)))
+                put(cursor,pcm+bytes(2048))
+                cursor=(cursor+len(pcm)+2051)&~3
+        assert cursor<=0xd0000
     weapon_frames(put)
     extra_art(put, patterns)
     return bytes(b)
