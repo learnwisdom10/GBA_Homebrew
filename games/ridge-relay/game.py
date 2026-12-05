@@ -81,6 +81,42 @@ L_RIGHTSONG=13
 L_BEST=15
 L_SOUND=14
 L_BEST=15
+# Slots 700..891 store the five Tracer paths, including the fifth path at 860.
+FLOATERS=900
+CLOSEST=924
+OFFSET=925
+HIT_X=926
+HIT_Y=927
+EXIT_X=928
+PENDING_BEST=929
+RIDGE=930
+ROLE_BASE=200
+L_OFF=234
+L_SHORT=235
+L_LONG=236
+L_LINE=237
+L_SELF=238
+L_MARKS=239
+L_CUT=240
+L_LAID=241
+L_DUG=242
+L_P1=243
+L_PRACTICE=244
+L_RIDGES=245
+L_TITLEBACK=250
+L_HITS=251
+L_TRIES=252
+L_DRAFT=253
+L_SONG=254
+L_LETTER=255
+L_EDIT=256
+L_CLEAR=257
+L_RANGEOVER=258
+L_SCORE=259
+L_PRACOVER=260
+L_RANGEAIM=261
+L_RANGEFIRE=262
+L_MODEHINT=263
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -142,6 +178,7 @@ def glyph(x,y,ch,c,z):
         j=j+1
 def label(x,y,idx,c,z):
     p=ART+49152+idx*32
+    if idx>=ROLE_BASE:p=ART+720896+(idx-ROLE_BASE)*32
     while rb(p):
         glyph(x,y,rb(p),c,z)
         x=x+6*z
@@ -474,6 +511,7 @@ def newgame():
     setv(44,0)
     setv(53,0)
     setv(54,0)
+    clear_floaters()
     setv(103,0)
     setv(64,0)
     setv(74,0)
@@ -655,29 +693,29 @@ def blast(x,y,r,build):
 def clear_floaters():
     i=0
     while i<6:
-        setv(860+i*4+3,0)
+        setv(FLOATERS+i*4+3,0)
         i=i+1
 def spawn_floater(x,y,pts):
     if pts==0:return 0
     slot=0
     i=0
     while i<6:
-        if get(860+i*4+3)<=0:slot=i
+        if get(FLOATERS+i*4+3)<=0:slot=i
         i=i+1
-    setv(860+slot*4,clamp(x-6,2,200))
-    setv(860+slot*4+1,clamp(y,18,130))
-    setv(860+slot*4+2,pts)
-    setv(860+slot*4+3,52)
+    setv(FLOATERS+slot*4,clamp(x-6,2,200))
+    setv(FLOATERS+slot*4+1,clamp(y,18,130))
+    setv(FLOATERS+slot*4+2,pts)
+    setv(FLOATERS+slot*4+3,52)
     return 1
 def tick_floaters():
     i=0
     while i<6:
-        life=get(860+i*4+3)
+        life=get(FLOATERS+i*4+3)
         if life>0:
-            setv(860+i*4+3,life-1)
+            setv(FLOATERS+i*4+3,life-1)
             if (life&1)==0:
-                y=get(860+i*4+1)
-                if y>10:setv(860+i*4+1,y-1)
+                y=get(FLOATERS+i*4+1)
+                if y>10:setv(FLOATERS+i*4+1,y-1)
             setv(75,1)
         i=i+1
 def draw_score(x,y,v,c):
@@ -703,13 +741,13 @@ def draw_score(x,y,v,c):
 def draw_floaters():
     i=0
     while i<6:
-        life=get(860+i*4+3)
+        life=get(FLOATERS+i*4+3)
         if life>0:
-            v=get(860+i*4+2)
+            v=get(FLOATERS+i*4+2)
             c=26
             if v<0:c=30
-            x=get(860+i*4)
-            y=get(860+i*4+1)
+            x=get(FLOATERS+i*4)
+            y=get(FLOATERS+i*4+1)
             draw_score(x,y,v,c)
             rise=(52-life)>>1
             ax=x+6
@@ -774,17 +812,34 @@ def wedge(who):
             if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,rb(ART+4096+yy*240+xx))
             j=j+1
         i=i+1
-def impact(x,y,r,material):
-    w=get(54)
+def note_contact(x,y):
+    target=tx(1-get(1))
+    height=get(69-get(1))-6
+    if get(52)==3:
+        target=get(84)
+        height=floorat(target)
+    dx=x-target
+    dy=y-height
+    distance=dx*dx+dy*dy
+    if distance<get(CLOSEST):
+        setv(CLOSEST,distance)
+        setv(OFFSET,dx)
+def contact(x,y,r):
+    note_contact(x,y)
+    setv(HIT_X,x)
+    setv(HIT_Y,y)
+    setv(55,r)
+    setv(74,8)
+    setv(24,x)
     setv(19,x)
     setv(20,y)
+def impact(x,y,r,material):
+    w=get(54)
+    contact(x,y,r)
     if r>0:
         blast(x,y,r,material)
         addpts(x,y,w,r)
-    setv(55,r)
-    setv(74,8)
     setv(75,1)
-    setv(24,x)
     spawn_particles(x,y,clamp(3+(r>>1),3,12),wbyte(w,6))
     if r>=17:setv(34,3)
     hitsfx(w)
@@ -851,7 +906,8 @@ def effect_tick():
     y=get(67)
     k=get(76)
     delay=4
-    if w==10:
+    if w==27:impact(x,y,wbyte(w,1),0)
+    elif w==10:
         ray=k
         while ray<=20:
             angle=divide(ray*90,20)
@@ -935,6 +991,7 @@ def ivan_split(x,y,vx,vy):
         sn=sine(a)
         spawn(x<<8,y<<8,(ux*c-uy*sn)>>7,(uy*c+ux*sn)>>7,0,k+1)
         k=k+1
+    contact(x,y,0)
     hitsfx(9)
 def ivan_steer(b):
     index=get(b+7)-1
@@ -1011,7 +1068,9 @@ def step_shot(i):
     if (w==16)&get(b+7)&((get(616)&31)==0):
         if (absolute(dx)<8)&(absolute(dy)<6):setv(618,get(618)+1)
         if (absolute(x-tx(get(1)))<8)&(absolute(y-get(68+get(1))+4)<6):setv(619,get(619)+1)
-    if (w==20)&(before!=get(16)):hitsfx(w)
+    if (w==20)&(before!=get(16)):
+        contact(x,y,0)
+        hitsfx(w)
     if (w==30)&(get(b+7)==1)&((get(b+4)&7)==0):
         spawn(x<<8,y<<8,dx*20,dy*20,0,2)
     if (w==15)&(get(b+7)==0)&(get(14)>0)&ground(x,y+4):
@@ -1029,6 +1088,7 @@ def step_shot(i):
                 setv(617,direction)
                 sequence(x,y,3)
                 setv(65,4)
+                contact(x,y,0)
                 hitsfx(10)
             else:ivan_split(x,y,get(13),get(14))
             return 0
@@ -1042,6 +1102,8 @@ def step_shot(i):
             return 0
         if (w==30)&(dx*dx+dy*dy<28*28):
             setv(b+5,0)
+            contact(x,y,0)
+            hitsfx(w)
             spawn(x<<8,y<<8,dx*12-130,-450,0,1)
             spawn(x<<8,y<<8,dx*12+130,-250,0,1)
             return 0
@@ -1167,7 +1229,7 @@ def range_next():
         setv(0,1)
         return 0
     close=0
-    if absolute(get(19)-get(84))<=12:close=1
+    if (get(CLOSEST)<2147483647)&(absolute(get(OFFSET))<=12):close=1
     if close:setv(85,get(85)+1)
     setv(92,close)
     setv(86,get(86)+1)
@@ -1189,7 +1251,9 @@ def kill_shot(i,out):
     y=get(b+1)>>8
     child=get(b+7)
     setv(b+5,0)
-    if out!=1:return 0
+    if out!=1:
+        setv(EXIT_X,x)
+        return 0
     w=get(54)
     r=wbyte(w,1)
     if (w==6)&(i<5)&(get(103)!=0)&(get(1)==get(128)):
@@ -1198,9 +1262,7 @@ def kill_shot(i,out):
         record_trace(i,x,y)
     if w==8:
         wedge_at(x,y)
-        setv(19,x)
-        setv(20,y)
-        setv(24,x)
+        contact(x,y,0)
         spawn_particles(x,y,6,wbyte(8,6))
         hitsfx(8)
         return 0
@@ -1222,6 +1284,7 @@ def kill_shot(i,out):
         while k<16:
             spawn(x<<8,(y-2)<<8,(k-8)*60,-160-(rand()&255),0,1)
             k=k+1
+        contact(x,y,0)
         hitsfx(w)
     elif w==33:impact(x,y,3,3)
     elif (w==16)&(child==0):
@@ -1234,6 +1297,7 @@ def kill_shot(i,out):
             angle=divide(k*15,2)
             spawn(x<<8,(y-2)<<8,sine(angle)*5,-sine(90-angle)*5,0,1)
             k=k+1
+        contact(x,y,0)
         hitsfx(w)
     else:
         if (w==22)&(child!=0):r=4
@@ -1260,7 +1324,7 @@ def finish_match():
         best=get(3)
         if get(4)>best:best=get(4)
         if best>load_high():
-            setv(102,best)
+            setv(PENDING_BEST,best)
             setv(97,0)
             setv(98,0)
             setv(99,0)
@@ -1284,7 +1348,6 @@ def fly():
         setv(94,get(94)-1)
         return 0
     setv(616,get(616)+1)
-    if get(74)>0:setv(74,get(74)-1)
     if get(79)>0:setv(79,get(79)-1)
     if get(64)>0:
         if get(65)>0:setv(65,get(65)-1)
@@ -1301,7 +1364,11 @@ def fly():
             if r:kill_shot(i,r)
         i=i+1
     if get(54)==16:
-        pts=((get(618)+1)>>1)-((get(619)+1)>>1)
+        foe=(get(618)+1)>>1
+        own=(get(619)+1)>>1
+        if foe:spawn_floater(tx(1-get(1)),get(69-get(1))-22,foe)
+        if own:spawn_floater(tx(get(1)),get(68+get(1))-22,-own)
+        pts=foe-own
         setv(22,get(22)+pts)
         setv(3+get(1),get(3+get(1))+pts)
         setv(618,0)
@@ -1384,6 +1451,10 @@ def tommy_round(index):
 def fire():
     who=get(1)
     clear_floaters()
+    setv(CLOSEST,2147483647)
+    setv(EXIT_X,tx(who))
+    setv(74,0)
+    setv(24,-1)
     setv(94,0)
     if get(80+who):
         dig_out(who)
@@ -1418,8 +1489,9 @@ def fire():
         first_launch(who,w,get(5+who*3),get(6+who*3))
         muzzle(w)
         if w==27:
-            impact(get(11)>>8,get(12)>>8,wbyte(w,1),0)
-            endvolley()
+            sequence(get(11)>>8,get(12)>>8,1)
+            setv(65,3)
+            setv(0,3)
         else:
             sequence(tx(who),get(68+who)-3,24)
             setv(0,3)
@@ -1556,7 +1628,7 @@ def step(keys,hit):
             setv(97+i,n)
         if hit&1:
             if i>=2:
-                save_high(get(102))
+                save_high(get(PENDING_BEST))
                 setv(0,6)
             else:setv(100,i+1)
         return 0
@@ -1564,6 +1636,8 @@ def step(keys,hit):
         setv(26,mode)
         setv(0,5)
         return 0
+    if (mode==3)|(mode==4):
+        if get(74)>0:setv(74,get(74)-1)
     if mode==1:
         who=get(1)
         if get(80+who)==0:
@@ -1691,6 +1765,7 @@ def hud_gun():
         name=L_WNAME+wpn
         if wpn==34:name=140
         label(26,top+4,name,31,1)
+        label(142,top+4,ROLE_BASE+rb(ART+47872+wpn),27,1)
         label(26,top+14,L_ANGLE,25,1)
         number(60,top+14,get(5+3*who),26)
         label(96,top+14,L_POWER,25,1)
@@ -1795,6 +1870,7 @@ def shop():
         name=140
         desc=141
     label(8,66,name,31,1)
+    label(142,66,ROLE_BASE+rb(ART+47872+sel),27,1)
     label(8,77,desc,25,1)
     label(8,94,L_LOADOUT,27,1)
     i=0
@@ -1970,6 +2046,34 @@ def shock(w,x,y,rad):
         px(x+((xx*7)>>3),y+((yy*7)>>3),26)
         k=k+1
     ring(x,y,rad>>1,c)
+def draw_contact():
+    life=get(74)
+    if life<=0:return 0
+    w=get(54)
+    x=get(HIT_X)
+    y=get(HIT_Y)
+    age=8-life
+    # Expand only as far as the radius used by the actual terrain operation.
+    r=(get(55)*(age+1))>>3
+    if r>=4:shock(w,x,y,r)
+    stamp(ART+851968+w*2048+1546+(age>>1)*121,11,x,y,1)
+def result_label():
+    if get(91):return L_DUG
+    if get(CLOSEST)==2147483647:return L_OFF
+    w=get(54)
+    if (get(52)==3)&(get(87)==1):
+        if absolute(get(OFFSET))<=12:return L_NICE
+    else:
+        if get(22)<0:return L_SELF
+        if get(22)>0:return L_POINTS
+        if w==6:return L_MARKS
+        if (w==8)|(w==27)|(w==31)|(w==32):return L_CUT
+        if wbyte(w,5):return L_LAID
+    if get(CLOSEST)<=28*28:return L_MISS
+    dx=get(OFFSET)*(1-2*get(1))
+    if dx<-4:return L_SHORT
+    if dx>4:return L_LONG
+    return L_LINE
 def draw(fresh):
     mode=get(0)
     if mode==0:
@@ -1979,7 +2083,7 @@ def draw(fresh):
     if mode==12:
         rect(0,0,240,160,0)
         label(78,28,L_BEST,31,2)
-        number(96,52,get(102),26)
+        number(96,52,get(PENDING_BEST),26)
         i=0
         while i<3:
             c=25
@@ -2047,7 +2151,7 @@ def draw(fresh):
     elif mode==3:
         w=get(54)
         col=wbyte(w,6)
-        if get(74):shock(w,get(19),get(20),1+((9-get(74))*get(55)>>3))
+        draw_contact()
         if get(102):
             sign=1-get(1)*2
             stamp(ART+851968+w*2048+196+(5-get(102))*225,15,get(100),get(101),sign)
@@ -2078,39 +2182,13 @@ def draw(fresh):
                 if y<14:px(x,15,31)
             i=i+1
     elif mode==4:
-        x=get(19)
-        y=get(20)
-        left=get(18)
-        age=34-left
-        if age<0:age=0
-        rad=2+((age*get(55))>>3)
-        if rad>36:rad=36
-        col=wbyte(get(54),6)
-        beh=wbyte(get(54),0)
-        if wbyte(get(54),5):col=22
-        if beh==12:col=29
-        if beh==8:col=26
-        if beh==11:col=31
-        if (get(55)>0)&(x>=0)&(x<240)&(left>4):
-            shock(get(54),x,y,rad)
-            if rad>6:ring(x,y,rad>>1,31)
-            k=1+(age>>1)
-            i=0
-            while i<8:
-                a=(i&1)*2-1
-                b=((i>>1)&1)*2-1
-                px(x+k*a,y+(k*b>>1),31)
-                px(x+(k*a>>1),y+k*b,col)
-                i=i+1
-        if get(91):label(4,39,L_DIGS,26,1)
-        elif (get(52)==3)&(get(87)==1):
-            if absolute(get(19)-get(84))<=12:label(4,39,L_NICE,31,1)
-            else:label(4,39,L_MISS,25,1)
-        elif get(22)!=0:
-            label(4,39,L_POINTS,26,1)
-            number(46,39,get(22),31)
-        elif wbyte(get(54),7)==0:label(4,39,145,25,1)
-        else:label(4,39,L_MISS,25,1)
+        draw_contact()
+        msg=result_label()
+        c=26
+        if msg==L_SELF:c=30
+        if msg==L_NICE:c=31
+        label(4,18,msg,c,1)
+        if (msg==L_POINTS)|(msg==L_SELF):number(62,18,get(22),c)
     if (mode==4)&(get(35)>0):
         c=31
         if get(35)<15:c=26

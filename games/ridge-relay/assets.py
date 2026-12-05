@@ -54,6 +54,141 @@ effects=[
  ('dart',6,4,8,4), ('grit',2,5,7,2), ('pin',5,3,4,3), ('ball',6,7,14,6),
  ('grit',4,5,5,4), ('disc',4,4,8,4), ('star',6,8,10,6), ('disc',5,6,12,6),
  ('brick',3,4,6,2), ('drop',3,5,7,4), ('drill',5,3,5,5)]
+# One short field hint per gun. Motifs are drawn at the contact point.
+# The two rhythms shape the attack of the existing launch and impact samples.
+voices = [
+    ('RELIABLE HIT', 'ring', 'tap', 'thump'),
+    ('WIDE SPLASH', 'ring', 'thump', 'boom'),
+    ('BRACKET', 'fan', 'triple', 'tap'),
+    ('WIDE BRACKET', 'fan', 'roll', 'tick'),
+    ('REPEAT HITS', 'column', 'clack', 'double'),
+    ('CLOSE GUIDANCE', 'lock', 'rise', 'thump'),
+    ('RANGEFINDER', 'mark', 'ping', 'tick'),
+    ('DIG DOWN', 'column', 'thump', 'roll'),
+    ('CUT A WEDGE', 'cut', 'scrape', 'scrape'),
+    ('TURNING FAN', 'star', 'wobble', 'roll'),
+    ('WEB VOLLEYS', 'web', 'double', 'triple'),
+    ('DIRECT ONLY', 'mark', 'snap', 'clack'),
+    ('RAISE COVER', 'block', 'clack', 'rise'),
+    ('BURY A TANK', 'fan', 'scrape', 'double'),
+    ('CLOSE ARC', 'bolt', 'buzz', 'snap'),
+    ('LINGERING FIRE', 'flame', 'thump', 'sizzle'),
+    ('BOUNCING HAIL', 'rain', 'rise', 'roll'),
+    ('UNDER A RIDGE', 'cut', 'thump', 'grind'),
+    ('SHALLOW TUNNEL', 'cut', 'grind', 'double'),
+    ('SEEK IN SOIL', 'lock', 'wobble', 'grind'),
+    ('BANK SHOTS', 'skip', 'clack', 'ping'),
+    ('AREA DENIAL', 'ring', 'double', 'double'),
+    ('PROXIMITY BURST', 'star', 'clack', 'boom'),
+    ('LATERAL POPS', 'fan', 'snap', 'double'),
+    ('OVERHEAD DIVE', 'column', 'rise', 'drop'),
+    ('BURY A TANK', 'block', 'thump', 'thump'),
+    ('BURST FIRE', 'mark', 'tick', 'tap'),
+    ('CLEAR YOUR SIDE', 'cut', 'boom', 'boom'),
+    ('FIVE FRAGMENTS', 'fan', 'clack', 'triple'),
+    ('FOLLOW GROUND', 'skip', 'grind', 'thump'),
+    ('SEEKING PAIR', 'star', 'ping', 'double'),
+    ('CLEAR A RIDGE', 'cut', 'scrape', 'boom'),
+    ('MOAT AT HOME', 'ring', 'ping', 'scrape'),
+    ('RICOCHET SOIL', 'skip', 'wobble', 'clack'),
+    ('ANGLED TUNNEL', 'cut', 'grind', 'roll'),
+]
+roles = list(dict.fromkeys(v[0] for v in voices))
+# New strings live in a separate bank so the existing steering table stays put.
+field_labels = roles + ['OFF RIDGE', 'SHORT', 'LONG', 'ON LINE', 'SELF HIT',
+    'MARKS SET', 'GROUND CUT', 'DIRT LAID', 'DUG OUT', 'P1', 'PRACTICE',
+    'ROLLING RIDGE', 'CENTER CREST', 'DRY BASIN', 'TWIN BLUFFS',
+    'A NEW RIDGE', 'START TITLE', 'HITS', 'TRIES', 'A DRAFT WEAPONS',
+    'RIGHT SONG', 'A NEXT LETTER', 'LEFT RIGHT LETTER', 'RANGE CLEAR',
+    'RANGE OVER', 'SCORE', 'PRACTICE OVER', 'A RANGE', 'A SHELL',
+    'DRAFT TEN / CPU OPPONENT', 'DRAFT TEN / SHARE THE SP',
+    'MARK THEN HIT FIVE STAKES', 'TRY ANY OF THE 35 GUNS']
+
+def contact_frame(motif, frame, color):
+    im = Image.new('L', (11, 11))
+    d = ImageDraw.Draw(im)
+    r = min(5, 2 + frame)
+    x, y = 5, 5
+    light = 26 if frame < 3 else color
+    if motif == 'ring':
+        d.ellipse((x-r,y-r,x+r,y+r), outline=color)
+        d.point((x,y-r),fill=light)
+    elif motif in ('fan', 'rain', 'flame', 'web'):
+        for k in (-1,0,1):
+            end = (x+k*r, y-r+abs(k))
+            if motif == 'rain':
+                d.line((end[0], end[1], end[0]-1, end[1]+2), fill=light)
+            elif motif == 'flame':
+                d.line((x+k*2,y+2,end[0]+(frame&1),end[1]),fill=color)
+            else:
+                d.line((x,y+1,*end),fill=color)
+                if motif == 'web':
+                    d.line((x,y-r//2,end[0],end[1]),fill=light)
+                d.point(end,fill=light)
+    elif motif == 'column':
+        for yy in (y-r,y+r-2):
+            d.line((x-2,yy,x,yy+2,x+2,yy),fill=light)
+    elif motif == 'cut':
+        for k in (-2,1):
+            d.line((x-r,y+k+2,x+r,y+k-2),fill=color)
+            d.point((x+r,y+k-2),fill=light)
+    elif motif == 'skip':
+        d.line((x-r,y-r//2,x,y+2,x+r,y-r),fill=color)
+        d.line((x-2,y+3,x+2,y+3),fill=light)
+    elif motif == 'block':
+        for k in (-2,2):
+            d.rectangle((x+k-1,y-r+(k>0),x+k+1,y-r+2+(k>0)),outline=color)
+        d.line((x-3,y+2,x+3,y+2),fill=light)
+    elif motif == 'bolt':
+        d.line((x+2,y-r,x-2,y,x+2,y,x-1,y+r),fill=light)
+    elif motif == 'lock':
+        for k in (-1,1):
+            d.line((x+k*r,y-2,x+k*r,y+2),fill=color)
+            d.point((x+k*(r-1),y),fill=light)
+    elif motif == 'mark':
+        for k in (-1,1):
+            d.point((x+k*r,y),fill=light)
+            d.point((x,y+k*r),fill=color)
+    elif motif == 'star':
+        for dx,dy in ((-1,-1),(1,1),(1,-1),(-1,1)):
+            d.line((x+dx,y+dy,x+r*dx,y+r*dy),fill=color)
+            d.point((x+r*dx,y+r*dy),fill=light)
+    else:
+        raise ValueError(motif)
+    if frame == 0:d.point((x,y),fill=31)
+    return im.tobytes()
+
+def voice_sample(src, rhythm, weapon):
+    # An 8 kHz signed PCM transient plus a shaped bed of the cartridge sample.
+    # Durations include short gaps between strikes. All work happens at build time.
+    # (strike offsets in samples, decay length, start/end pitch in Hz)
+    patterns = {
+        'tick': ((0,),115,880,480), 'tap': ((0,),260,310,155),
+        'thump': ((0,),570,175,53), 'boom': ((0,290),790,125,42),
+        'double': ((0,330),250,500,180), 'triple': ((0,235,490),170,610,280),
+        'roll': ((0,160,360,605),125,520,205), 'clack': ((0,105),150,670,230),
+        'rise': ((0,),650,190,790), 'drop': ((0,),580,800,110),
+        'ping': ((0,),480,870,840), 'snap': ((0,),120,1300,230),
+        'buzz': ((0,95,190),200,670,350), 'sizzle': ((0,180,450),315,970,440),
+        'scrape': ((0,210),350,240,135), 'grind': ((0,125,260,395),205,185,80),
+        'wobble': ((0,230,500),270,320,620),
+    }
+    offsets, decay, low, high = patterns[rhythm]
+    tune = 0.91 + (weapon % 7) * 0.03
+    signed = memoryview(src).cast('b')
+    length = min(len(src), max(1000, offsets[-1]+decay+500))
+    result = bytearray(length)
+    for i in range(length):
+        bed = signed[i] * (1-i/length) * 0.48
+        attack = 0
+        for start in offsets:
+            t = (i-start)/decay
+            if 0 <= t < 1:
+                phase = 2*math.pi*tune*(i-start)*(low+(high-low)*t/2)/8192
+                attack += 68*(1-t)**2*math.sin(phase)
+        result[i] = max(-127,min(127,round(bed+attack))) & 255
+    return result
+
 def weapon_frames(put):
     shapes={'ball':[(2,1),(4,1),(5,2),(5,4),(4,5),(2,5),(1,4),(1,2)],
             'dart':[(0,1),(3,2),(6,3),(2,5),(2,4),(0,5)],
@@ -71,7 +206,9 @@ def weapon_frames(put):
         base=0xd0000+w*2048
         color=220+w
         put(0xba00+4*w,bytes((tail,muzzle,rays,speed)))
+        put(0xbb00+w,bytes([roles.index(voices[w][0])]))
         for t in range(4):
+            put(base+1546+t*121,contact_frame(voices[w][1],t,color))
             im=Image.new('L',(7,7))
             draw=ImageDraw.Draw(im)
             draw.polygon(shapes[shape],fill=color)
@@ -183,6 +320,9 @@ def assets():
         if (len(s)>31) or any(ch not in allowed for ch in s):
             raise SystemExit('bad label '+s)
         put(0xC000+i*32,s.encode()+b'\0')
+    for i,s in enumerate(field_labels):
+        assert len(s)<32 and set(s)<=allowed
+        put(0xb0000+i*32,s.encode()+b'\0')
     sky=Image.new('P',(240,160));d=ImageDraw.Draw(sky);rng=random.Random(1976)
     for y in range(160):d.line((0,y,239,y),fill=min(8,1+y//15))
     for _ in range(54):
@@ -253,19 +393,20 @@ def assets():
     cue_path=Path(__file__).with_name('cues.bin')
     if cue_path.exists():
         blob=cue_path.read_bytes()
-        put(0xe000,blob[:560])
-        put(0x36000,blob[560:560+434176])
-    else:
-        cursor=0x36000
-        for phase,sources in enumerate((launches,impacts)):
-            for w,idx in enumerate(sources):
+    cursor=0x36000
+    for phase,sources in enumerate((launches,impacts)):
+        for w,idx in enumerate(sources):
+            if cue_path.exists():
+                off,length=struct.unpack_from('<II',blob,(phase*len(guns)+w)*8)
+                start=560+off-0x36000
+                src=blob[start:start+length]
+            else:
                 src=samples[idx]
-                rate=218+2*((w*13)%43)+phase
-                pcm=bytes(src[i*rate//256] for i in range(len(src)*256//rate))
-                put(0xe000+8*(phase*len(guns)+w),struct.pack('<II',cursor,len(pcm)))
-                put(cursor,pcm+bytes(2048))
-                cursor=(cursor+len(pcm)+2051)&~3
-        assert cursor<=0xd0000
+            pcm=voice_sample(src,voices[w][2+phase],w)
+            put(0xe000+8*(phase*len(guns)+w),struct.pack('<II',cursor,len(pcm)))
+            put(cursor,pcm+bytes(2048))
+            cursor=(cursor+len(pcm)+2051)&~3
+    assert cursor<=0xa0000
     weapon_frames(put)
     extra_art(put, patterns)
     return bytes(b)
