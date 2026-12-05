@@ -2,6 +2,10 @@
 # Rules follow the public classic / blitz / zen / quest set:
 # flame (line of 4), star (L or T), nova (line of 5), and special combos.
 IO=67108864
+IRQ_HANDLER=134217932
+BIOS_IRQ_VECTOR=50364412
+VBLANK_UNITS=4389
+SECOND_UNITS=262144
 ART=134283264
 FRAME=33554432
 S=33652736
@@ -84,6 +88,13 @@ K_SFK=65
 K_SFS=66
 K_SFW=67
 K_SPN=68
+K_QUEST_MENU=69
+K_FRAME=70
+K_CLOCK=71
+K_KEYS=72
+K_SAMPLED_KEYS=73
+K_INPUT_READ=74
+K_INPUT_WRITE=75
 K_B=80
 K_O=160
 K_M=240
@@ -93,6 +104,8 @@ K_IV=480
 K_SP=560
 K_PR=640
 K_EX=720
+K_INPUT=800
+INPUT_MASK=31
 L_TITLE=0
 L_CLASSIC=1
 L_BLITZ=2
@@ -159,6 +172,16 @@ L_SPEC=76
 L_TRY=78
 L_FRENZY=79
 L_WILD=80
+L_DPAD_SWAP=81
+L_B_CANCEL=82
+L_RED=83
+L_FLAMES=84
+L_STARS=85
+L_WINGS_RISE=86
+L_MATCH_WINGS=87
+L_MATCH_ROCKS=88
+L_MATCH_GOLD=89
+L_ICE_HELP=90
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -211,6 +234,21 @@ def dma(src,dst,words):
     ww(IO+212,src)
     ww(IO+216,dst)
     ww(IO+220,2147483648+67108864+words)
+def vblank_irq():
+    # The BIOS calls this ARM function once per VBlank. Keep the queue
+    # producer independent of the game's drawing and animation work.
+    wh(IO+514,1)
+    frame=get(K_FRAME)+1
+    setv(K_FRAME,frame)
+    keys=(rh(IO+304)^1023)&1023
+    if keys!=get(K_SAMPLED_KEYS):
+        write=get(K_INPUT_WRITE)
+        next_write=(write+1)&INPUT_MASK
+        if next_write!=get(K_INPUT_READ):
+            setv(K_INPUT+write*2,frame)
+            setv(K_INPUT+write*2+1,keys)
+            setv(K_SAMPLED_KEYS,keys)
+            setv(K_INPUT_WRITE,next_write)
 def blocking(x,y):
     o=over(x,y)
     if o==4:return 1
@@ -1436,17 +1474,22 @@ def hud_tick():
             if get(K_IDLE)>140:
                 if get(K_MULT)>1:setv(K_MULT,get(K_MULT)-1)
                 setv(K_IDLE,60)
-def clock_tick():
-    if timed()==0:return 0
+def advance_clock(frame):
+    elapsed=frame-get(K_CLOCK)
+    setv(K_CLOCK,frame)
+    if get(K_MODE)!=3:return 0
     if get(K_TIME)<=0:return 0
-    s=get(K_SUB)+1
-    if s>=60:
-        s=0
-        setv(K_TIME,get(K_TIME)-1)
+    # 280896 CPU cycles per GBA frame at 16777216 Hz, reduced by 64.
+    s=get(K_SUB)+elapsed*VBLANK_UNITS
+    if s>=SECOND_UNITS:
+        seconds=divide(s,SECOND_UNITS)
+        s=s-seconds*SECOND_UNITS
+        left=get(K_TIME)-seconds
+        if left<0:left=0
+        setv(K_TIME,left)
     setv(K_SUB,s)
     return 1
-def update_play(keys,hit):
-    clock_tick()
+def update_play(keys,repeat):
     if get(K_ANIM)!=0:
         tick_anim()
         hud_tick()
@@ -1460,12 +1503,18 @@ def update_play(keys,hit):
             end_game(3)
             hud_tick()
             return 0
+    if repeat:steer(keys)
+    hud_tick()
+    return 1
+def input_play(keys,hit,direction_changed):
     if hit&8:
-        setv(K_MODE,4)
-        sfx(15)
+        if get(K_TIME)!=0:
+            setv(K_MODE,4)
+            sfx(15)
         return 0
     if hit&4:toggle_music()
-    steer(keys)
+    if (get(K_ANIM)!=0)|(get(K_PHASE)!=0)|(get(K_TIME)==0):return 0
+    if direction_changed:steer(keys)
     if hit&2:
         setv(K_SEL,0)
         setv(K_IDLE,0)
@@ -1477,9 +1526,8 @@ def update_play(keys,hit):
         setv(K_HINT,180)
         setv(K_IDLE,0)
         sfx(13)
-    hud_tick()
     return 1
-def update_title(keys,hit):
+def update_title(hit):
     if hit&64:
         m=get(K_MENU)-1
         if m<0:m=5
@@ -1497,48 +1545,88 @@ def update_title(keys,hit):
         if m==1:start_run(1,-1)
         if m==2:start_run(4,-1)
         if m==3:start_run(2,-1)
-        if m==4:
-            setv(K_MODE,2)
-            setv(K_MENU,0)
+        if m==4:setv(K_MODE,2)
         if m==5:
             setv(K_MODE,1)
             setv(K_HELP,0)
     if hit&4:toggle_music()
-def update_help(keys,hit):
-    if hit&1:
+def update_help(hit):
+    if (hit&2)|(hit&8):setv(K_MODE,0)
+    elif hit&1:
         if get(K_HELP)==0:setv(K_HELP,1)
-        else:setv(K_MODE,0)
-    if hit&2:setv(K_MODE,0)
-    if hit&8:setv(K_MODE,0)
+        else:
+            setv(K_MENU,0)
+            start_run(0,-1)
     if hit&4:toggle_music()
-def update_quest(keys,hit):
+def update_quest(hit):
+    if hit&2:
+        setv(K_MODE,0)
+        return 0
+    q=get(K_QUEST_MENU)
     if hit&64:
-        m=get(K_MENU)-1
-        if m<0:m=7
-        setv(K_MENU,m)
+        q=(q-1)&7
+        setv(K_QUEST_MENU,q)
         sfx(1)
     elif hit&128:
-        m=get(K_MENU)+1
-        if m>7:m=0
-        setv(K_MENU,m)
+        q=(q+1)&7
+        setv(K_QUEST_MENU,q)
         sfx(1)
     if (hit&1)|(hit&8):
         sfx(2)
-        start_run(3,get(K_MENU))
-    if hit&2:setv(K_MODE,0)
+        start_run(3,q)
+        setv(K_MODE,6)
     if hit&4:toggle_music()
-def update_pause(keys,hit):
-    if (hit&1)|(hit&8):
+    return 1
+def leave_run():
+    if get(K_KIND)==3:
+        setv(K_QUEST_MENU,get(K_QID))
+        setv(K_MODE,2)
+    else:setv(K_MODE,0)
+def update_quest_intro(hit):
+    if hit&2:leave_run()
+    elif (hit&1)|(hit&8):
         sfx(2)
         setv(K_MODE,3)
+    if hit&4:toggle_music()
+def update_pause(hit):
     if hit&2:
         consider_best()
-        setv(K_MODE,0)
+        leave_run()
+    elif (hit&1)|(hit&8):
+        sfx(2)
+        setv(K_MODE,3)
     if hit&4:toggle_music()
-def update_over(keys,hit):
-    if (hit&1)|(hit&8):start_run(get(K_KIND),get(K_QID))
-    if hit&2:setv(K_MODE,0)
+def update_over(hit):
+    if hit&2:leave_run()
+    elif (hit&1)|(hit&8):start_run(get(K_KIND),get(K_QID))
     if hit&4:toggle_music()
+def read_input(frame):
+    direction_changed=0
+    read=get(K_INPUT_READ)
+    while read!=get(K_INPUT_WRITE):
+        when=get(K_INPUT+read*2)
+        if when>frame:return direction_changed
+        keys=get(K_INPUT+read*2+1)
+        read=(read+1)&INPUT_MASK
+        setv(K_INPUT_READ,read)
+        advance_clock(when)
+        prev=get(K_KEYS)
+        setv(K_KEYS,keys)
+        hit=keys&(prev^1023)
+        changed=(keys&240)!=(prev&240)
+        if changed:
+            direction_changed=1
+            setv(K_REP,0)
+            setv(K_RDIR,0)
+        mode=get(K_MODE)
+        if mode==3:input_play(keys,hit,changed)
+        elif mode==4:update_pause(hit)
+        elif mode==5:update_over(hit)
+        elif mode==6:update_quest_intro(hit)
+        elif mode==2:update_quest(hit)
+        elif mode==1:update_help(hit)
+        else:update_title(hit)
+    return direction_changed
 def start_run(kind,q):
     setv(K_MODE,3)
     setv(K_KIND,kind)
@@ -1570,7 +1658,13 @@ def start_run(kind,q):
     setv(K_NOMV,0)
     setv(K_PREF,0)
     setv(K_SUB,0)
+    setv(K_REP,0)
+    setv(K_RDIR,0)
     setv(K_GOAL,900)
+    if kind==3:setv(K_RNG,262143)
+    else:
+        seed=get(K_RNG)^(get(K_CLOCK)*1103515245)^(kind*1013904223)
+        setv(K_RNG,seed&2147483647)
     fill_board()
     if kind==0:retarget()
     if kind==1:
@@ -1617,14 +1711,27 @@ def music():
 def px(x,y,c):
     if (x>=0)&(x<240)&(y>=0)&(y<160):wb(FRAME+y*240+x,c)
 def rect(x,y,w,h,c):
-    j=0
-    while j<h:
-        i=0
-        yy=y+j
-        while i<w:
-            px(x+i,yy,c)
-            i=i+1
-        j=j+1
+    right=x+w
+    bottom=y+h
+    if x<0:x=0
+    if y<0:y=0
+    if right>240:right=240
+    if bottom>160:bottom=160
+    if (x>=right)|(y>=bottom):return 0
+    fill=c*16843009
+    while y<bottom:
+        addr=FRAME+y*240+x
+        end=FRAME+y*240+right
+        while (addr<end)&((addr&3)!=0):
+            wb(addr,c)
+            addr=addr+1
+        while addr+4<=end:
+            ww(addr,fill)
+            addr=addr+4
+        while addr<end:
+            wb(addr,c)
+            addr=addr+1
+        y=y+1
 def glyph(x,y,ch,c,z):
     j=0
     while j<7:
@@ -1676,6 +1783,7 @@ def number(x,y,v,c):
         glyph(x,y,48+d1,c,1)
         x=x+6
     glyph(x,y,48+d0,c,1)
+    return x+6
 def panel(x,y,w,h):
     rect(x,y,w,h,44)
     rect(x,y,w,1,4)
@@ -1729,22 +1837,22 @@ def blit_key(addr,x,y):
                     if (c!=0)&(c!=2):wb(FRAME+yy*240+xx,c)
                 i=i+1
         j=j+1
-def sprite_of(x,y):
-    o=over(x,y)
-    if o==4:return 22
-    if o==5:return 23
-    if o==9:return 23
-    v=cell(x,y)
+def gem_sprite(v):
     if v==30:return 21
     if (v>=21)&(v<=27):return 14+(v-21)
     if (v>=11)&(v<=17):return 7+(v-11)
     if (v>=1)&(v<=7):return v-1
     return -1
-def box(x,y,c):
-    rect(x,y,GS,1,c)
-    rect(x,y+GS-1,GS,1,c)
-    rect(x,y,1,GS,c)
-    rect(x+GS-1,y,1,GS,c)
+def sprite_of(x,y):
+    o=over(x,y)
+    if o==4:return 22
+    if o==5:return 23
+    return gem_sprite(cell(x,y))
+def outline(x,y,n,c):
+    rect(x,y,n,1,c)
+    rect(x,y+n-1,n,1,c)
+    rect(x,y,1,n,c)
+    rect(x+n-1,y,1,n,c)
 def corners(x,y,n,c,arm):
     rect(x,y,arm,2,c)
     rect(x,y,2,arm,c)
@@ -1755,13 +1863,8 @@ def corners(x,y,n,c,arm):
     rect(x+n-arm,y+n-2,arm,2,c)
     rect(x+n-2,y+n-arm,2,arm,c)
 def jewel(x,y):
-    arm=6
-    if get(K_TICK)&8:arm=8
-    corners(x,y,GS,10,arm)
-    px(x+2,y+2,7)
-    px(x+GS-3,y+2,7)
-    px(x+2,y+GS-3,7)
-    px(x+GS-3,y+GS-3,7)
+    outline(x,y,GS,10)
+    outline(x+2,y+2,GS-4,7)
 def draw_gem(x,y,px0,py,key):
     id=sprite_of(x,y)
     if id<0:return 0
@@ -1771,6 +1874,11 @@ def draw_gem(x,y,px0,py,key):
     if o==1:blit_key(GEM+24*SPR,px0,py)
     if o==2:blit_key(GEM+25*SPR,px0,py)
     if o==3:blit_key(GEM+26*SPR,px0,py)
+    if (o==3)&(y==0):
+        alert=9
+        if get(K_TICK)&8:alert=10
+        outline(px0,py,GS,alert)
+    if o==9:corners(px0,py,GS,10,4)
     return 1
 def hidden(x,y):
     if (get(K_ANIM)==1)|(get(K_ANIM)==2):
@@ -1790,6 +1898,9 @@ def show_hint():
     return 0
 def draw_board():
     sh=shake_x()
+    clearing=get(K_ANIM)==3
+    frenzy=get(K_KIND)==4
+    t=get(K_ANIMT)
     y=7
     while y>=0:
         x=0
@@ -1797,13 +1908,19 @@ def draw_board():
             if hidden(x,y)==0:
                 px0=OX+x*GS+sh
                 py0=OY+y*GS-fall(x,y)
-                flash=0
-                if (get(K_ANIM)==3)&marked(x,y)&(get(K_KIND)==4):
-                    if (get(K_ANIMT)&1)==0:flash=1
-                if flash:rect(px0,py0,GS,GS,10)
-                else:
-                    draw_gem(x,y,px0,py0,0)
-                    if (get(K_ANIM)==3)&marked(x,y):box(px0,py0,6)
+                if clearing&marked(x,y):
+                    power=get(K_SP+gi(x,y))
+                    if power>0:
+                        blit_key(GEM+gem_sprite(power)*SPR,px0,py0)
+                        pulse=7
+                        if t&2:pulse=10
+                        outline(px0,py0,GS,pulse)
+                        outline(px0+2,py0+2,GS-4,pulse)
+                    elif frenzy&((t&1)==0):rect(px0,py0,GS,GS,10)
+                    else:
+                        draw_gem(x,y,px0,py0,0)
+                        outline(px0,py0,GS,6)
+                else:draw_gem(x,y,px0,py0,0)
             x=x+1
         y=y-1
     if get(K_ANIM)==1:
@@ -1826,6 +1943,23 @@ def draw_board():
         if get(K_TICK)&32:
             corners(OX+get(K_H1X)*GS+sh,OY+get(K_H1Y)*GS,GS,8,4)
             corners(OX+get(K_H2X)*GS+sh,OY+get(K_H2Y)*GS,GS,8,4)
+def draw_quest_goal(x,y):
+    q=get(K_QID)
+    goal=L_GOAL
+    count=get(K_PROG)
+    target=get(K_GOAL)
+    if (q==0)|(q==7):count=get(K_SCORE)
+    if q==1:goal=L_RED
+    if q==2:goal=L_ICE
+    if q==3:goal=L_FREE
+    if q==4:goal=L_GOLD
+    if q==5:goal=L_FLAMES
+    if q==6:goal=L_STARS
+    label(x,y,goal,6,1)
+    slash=number(x,y+10,count,8)
+    glyph(slash,y+10,47,6,1)
+    number(slash+6,y+10,target,5)
+    bar(x,y+20,70,count,target,8)
 def draw_hud():
     x=164
     if get(K_KIND)==0:label(x,2,L_CLASSIC,10,1)
@@ -1836,12 +1970,13 @@ def draw_hud():
     if get(K_BGM)==0:label(x,12,L_SNDOFF,9,1)
     label(x,24,L_SCORE,5,1)
     number(x,34,get(K_SCORE),10)
-    label(x,46,L_BEST,6,1)
-    best=get(K_BC)
-    if get(K_KIND)==1:best=get(K_BB)
-    if get(K_KIND)==2:best=get(K_BZ)
-    if get(K_KIND)==4:best=get(K_BF)
-    number(x,56,best,5)
+    if get(K_KIND)!=3:
+        label(x,46,L_BEST,6,1)
+        best=get(K_BC)
+        if get(K_KIND)==1:best=get(K_BB)
+        if get(K_KIND)==2:best=get(K_BZ)
+        if get(K_KIND)==4:best=get(K_BF)
+        number(x,56,best,5)
     y=70
     if get(K_KIND)==0:
         label(x,y,L_LV,6,1)
@@ -1862,16 +1997,14 @@ def draw_hud():
         label(x,y,L_MOVES,6,1)
         number(x+36,y,get(K_MOVES),5)
         y=y+12
-    if get(K_CHAIN)>1:
-        label(x,y,L_CHAIN,6,1)
-        number(x+36,y,get(K_CHAIN),10)
-        y=y+12
-    if get(K_KIND)==3:
-        if (get(K_QID)==0)|(get(K_QID)==7):bar(x,y,70,get(K_SCORE),get(K_GOAL),10)
-        else:
-            number(x,y,get(K_PROG),8)
-            glyph(x+20,y,47,6,1)
-            number(x+28,y,get(K_GOAL),6)
+    if get(K_KIND)==3:draw_quest_goal(x,y)
+    if (get(K_CHAIN)>1)&((get(K_ANIM)!=0)|(get(K_PHASE)!=0)|(get(K_POP)>0)):
+        label(x,115,L_CHAIN,10,1)
+        glyph(x+36,115,88,10,1)
+        number(x+44,115,get(K_CHAIN),10)
+    if get(K_SEL):
+        label(x,132,L_DPAD_SWAP,10,1)
+        label(x,143,L_B_CANCEL,5,1)
     if get(K_POP)>0:
         span=12
         col=6
@@ -1974,7 +2107,7 @@ def draw_quests():
     dma(TITLEBG,FRAME,9600)
     panel(8,6,224,148)
     label(16,12,L_SELECTQ,10,1)
-    m=get(K_MENU)
+    m=get(K_QUEST_MENU)
     i=0
     while i<8:
         label(28,28+i*12,L_SPARK+i,5,1)
@@ -1986,6 +2119,25 @@ def draw_quests():
     label(28,140,L_GO,8,1)
     glyph(78,140,66,6,1)
     label(90,140,L_BACK,6,1)
+def draw_quest_intro():
+    draw_play()
+    panel(22,33,196,94)
+    q=get(K_QID)
+    label(32,43,L_SPARK+q,10,2)
+    label(32,62,L_QDESC+q,5,1)
+    if q==2:label(32,79,L_ICE_HELP,6,1)
+    if q==3:
+        label(32,77,L_WINGS_RISE,6,1)
+        label(32,89,L_MATCH_WINGS,6,1)
+    if q==4:
+        label(32,77,L_MATCH_ROCKS,6,1)
+        label(32,89,L_MATCH_GOLD,6,1)
+    if q==5:label(32,79,L_FLAMERULE,6,1)
+    if q==6:label(32,79,L_STARRULE,6,1)
+    glyph(32,108,65,8,1)
+    label(44,108,L_GO,8,1)
+    glyph(100,108,66,6,1)
+    label(112,108,L_BACK,6,1)
 def draw_pause():
     draw_play()
     panel(32,28,176,108)
@@ -2012,6 +2164,7 @@ def draw():
     if mode==3:draw_play()
     elif mode==4:draw_pause()
     elif mode==5:draw_over()
+    elif mode==6:draw_quest_intro()
     elif mode==2:draw_quests()
     elif mode==1:draw_help()
     else:draw_title()
@@ -2022,8 +2175,9 @@ def fill_frame(c):
         ww(FRAME+(i<<2),pack)
         i=i+1
 def main():
+    wh(IO+520,0)
     i=0
-    while i<820:
+    while i<K_INPUT+(INPUT_MASK+1)*2:
         setv(i,0)
         i=i+1
     setv(K_RNG,262143)
@@ -2045,19 +2199,17 @@ def main():
     fill_frame(1)
     dma(FRAME,100663296,9600)
     dma(FRAME,100704256,9600)
-    prev=0
+    ww(BIOS_IRQ_VECTOR,rw(IRQ_HANDLER))
+    wh(IO+514,1)
+    wh(IO+512,1)
+    wh(IO+4,8)
+    wh(IO+520,1)
     page=0
     while 1:
-        keys=(rh(IO+304)^1023)&1023
-        hit=keys&(prev^1023)
-        prev=keys
-        mode=get(K_MODE)
-        if mode==3:update_play(keys,hit)
-        elif mode==4:update_pause(keys,hit)
-        elif mode==5:update_over(keys,hit)
-        elif mode==2:update_quest(keys,hit)
-        elif mode==1:update_help(keys,hit)
-        else:update_title(keys,hit)
+        frame=get(K_FRAME)
+        changed=read_input(frame)
+        advance_clock(frame)
+        if get(K_MODE)==3:update_play(get(K_KEYS),changed==0)
         music()
         draw()
         dst=100704256

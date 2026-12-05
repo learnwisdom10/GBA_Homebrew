@@ -27,9 +27,12 @@ LABELS = [
     "CREATE ONE STAR", "1200 PTS IN 45 SEC", "CLEARED", "FAILED",
     "ESCAPED", "OUT OF MOVES", "NEW BEST", "ONE MINUTE RUSH", "ENDLESS RELAX",
     "CLIMB THE LEVELS", "SELECT A TRIAL", "A NEXT", "A PLAY", "GO", "BACK",
-    "HINT", "SHUFFLE", "X", "LV", "ICE", "GOLD", "FREE", "MADE", "HOMEBREW",
+    "HINT", "SHUFFLE", "X", "LV", "ICE", "GOLD", "SAVED", "MADE", "HOMEBREW",
     "SPECIALS CAN COMBINE", "PAUSED", "TRY AGAIN",
     "FRENZY", "EVERY MATCH POPS",
+    "D-PAD SWAP", "B CANCEL", "RED GEMS", "FLAMES", "STARS",
+    "RISE AFTER A VALID SWAP", "MATCH THEM BEFORE THEY FLY",
+    "MATCH BESIDE ROCKS", "THEN MATCH THE GOLD", "MATCH GEMS ON ICE",
 ]
 
 # Sparse pulse. No runs of notes, so a match never sounds like a fanfare.
@@ -355,7 +358,7 @@ def assets():
     for ch, pat in glyphs:
         put(0x200 + ord(ch) * 8, bytes.fromhex(pat))
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /+-")
-    if len(LABELS) > 90:
+    if 0x2800 + len(LABELS) * 32 > 0x3400:
         raise SystemExit("too many labels")
     for i, s in enumerate(LABELS):
         if len(s) > 31 or any(ch not in allowed for ch in s):
