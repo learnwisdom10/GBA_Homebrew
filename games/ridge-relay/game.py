@@ -204,10 +204,10 @@ def advance(who,weapon):
     # Cache the enemy height for repeated trajectory samples.
     if (absolute(ix-enemy)<6)&(absolute(iy-get(21))<5):return 1
     if ground(ix,iy):
-        if (weapon==2)&(get(16)==0)&(get(14)>0):
+        if (weapon==2)&(get(16)<3)&(get(14)>0):
             setv(14,-((get(14)*3)>>2))
             setv(12,(floorat(ix)-2)<<8)
-            setv(16,1)
+            setv(16,get(16)+1)
             return 0
         if (weapon==4)&(get(16)<5):
             setv(16,get(16)+1)
@@ -235,16 +235,23 @@ def resolve(out):
     setv(22,0)
     if out==1:
         r=11
-        if w==1:r=19
-        if w==2:r=15
+        value=36
+        if w==1:
+            r=19
+            value=24
+        if w==2:r=13
+        if w==3:
+            r=8
+            value=18
         if w==4:r=16
         if w==5:r=17
-        dist=absolute(x-tx(1-get(1)))+(absolute(y-get(21))>>1)
-        points=clamp(32+r-dist,0,36)
-        if w==3:
-            blast(x-14,y+2,8,0)
-            blast(x+14,y+2,8,0)
-            points=clamp(51-dist,0,31)
+        # Score only when the blast overlaps the enemy tank's bounding box.
+        # Building terrain is a tactical effect, not an attack.
+        dx=clamp(absolute(x-tx(1-get(1)))-6,0,240)
+        dy=clamp(absolute(y-get(21))-5,0,160)
+        points=0
+        if (w!=5)&(dx*dx+dy*dy<=r*r):
+            points=clamp(value-((dx+dy)>>1),1,value)
         blast(x,y,r,w==5)
         setv(3+get(1),get(3+get(1))+points)
         setv(22,points)
@@ -279,7 +286,10 @@ def cpuplan():
 def fire():
     who=get(1)
     setv(21,floorat(tx(1-who))-4)
-    launch(who,get(5+who*3),get(6+who*3))
+    setv(32,0)
+    a=get(5+who*3)
+    if get(7+who*3)==3:a=clamp(a-5,5,85)
+    launch(who,a,get(6+who*3))
     setv(0,3)
     noise(0)
 def step(keys,hit):
@@ -321,6 +331,15 @@ def step(keys,hit):
     elif mode==4:
         setv(18,get(18)-1)
         if get(18)<=0:
+            who=get(1)
+            if (get(7+3*who)==3)&(get(32)<2):
+                setv(32,get(32)+1)
+                a=clamp(get(5+who*3)+(get(32)-1)*5,5,85)
+                setv(21,floorat(tx(1-who))-4)
+                launch(who,a,get(6+who*3))
+                setv(0,3)
+                noise(0)
+                return 0
             if get(1)==0:
                 setv(1,1)
                 setv(21,floorat(tx(0))-4)
