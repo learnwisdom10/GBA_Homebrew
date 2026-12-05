@@ -34,7 +34,7 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, and Ze
 | B | Put a gem back. Leave a menu. |
 | L or R | Hint. |
 | Start | Pause. A resumes, B quits to the title. |
-| Select | Toggle sound. |
+| Select | Mute the music. Match sounds keep playing. |
 
 ## Rebuild
 

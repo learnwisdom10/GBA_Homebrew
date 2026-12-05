@@ -18,9 +18,9 @@ LABELS = [
     "5 IN A LINE MAKES A NOVA", "NOVA CLEARS A COLOR", "L OR T MAKES A STAR",
     "STAR CLEARS ROW + COLUMN", "COMBINE TWO SPECIALS", "FLAME + FLAME BIG BURST",
     "STAR + STAR WIDE CROSS", "NOVA + NOVA FULL CLEAR", "A SELECT  DIR SWAPS  B BACK",
-    "START PAUSES THE GAME", "SELECT TOGGLES SOUND", "SCORE", "LEVEL", "BEST",
+    "START PAUSES THE GAME", "SELECT MUTES MUSIC", "SCORE", "LEVEL", "BEST",
     "TIME", "MOVES", "MULTI", "CHAIN", "PAUSED", "RESUME", "QUIT", "YOU WIN",
-    "TIME UP", "NO MOVES", "GOAL", "A RETRY  B MENU", "SOUND ON", "SOUND OFF",
+    "TIME UP", "NO MOVES", "GOAL", "A RETRY  B MENU", "MUSIC ON", "MUSIC OFF",
     "SPARK", "RUBIES", "FROST", "WINGS", "VAULT", "PYRE", "CROSS", "RUSH",
     "1000 PTS IN 22 MOVES", "MATCH 18 RED GEMS", "BREAK ALL THE ICE",
     "FREE 5 BUTTERFLIES", "MATCH 5 GOLD GEMS", "CREATE 2 FLAMES",
@@ -263,14 +263,11 @@ def make_title(frames):
     im = Image.new("L", (240, 160), 1)
     d = ImageDraw.Draw(im)
     for y in range(160):
-        d.line((0, y, 239, y), fill=1 if y < 118 else 44)
+        d.line((0, y, 239, y), fill=44 if y >= 74 else 1)
     d.rectangle((0, 0, 239, 159), outline=4)
     d.rectangle((3, 3, 236, 156), outline=3)
-    d.rectangle((18, 78, 222, 150), fill=44, outline=4)
-    spots = [(4, 4, 0), (216, 4, 3), (4, 40, 2), (208, 128, 5)]
-    for x, y, g in spots:
-        im.paste(frames[g], (x, y))
-    im.paste(frames[21], (200, 36))
+    d.rectangle((12, 74, 228, 152), fill=44, outline=4)
+    d.rectangle((12, 74, 228, 76), fill=10)
     return im
 
 
@@ -289,6 +286,44 @@ def reg(n):
     if not n:
         return 0
     return round(2048 - 131072 / (440 * 2 ** ((n - 69) / 12.0))) & 0x7FF
+
+
+def env(vol, duty, step, up, length):
+    return length | (duty << 6) | (step << 8) | (up << 11) | (vol << 12)
+
+
+def sfx_blob():
+    tick = env(15, 2, 1, 1, 10)
+    pop = env(15, 2, 2, 0, 16)
+    soft = env(10, 1, 2, 0, 24)
+    # period 0 ends, 1 is a small noise, 2 is a big noise.
+    seqs = [
+        [(84, tick), (88, tick), (0, 0), (0, 0)],
+        [(72, pop), (76, pop), (79, pop), (84, pop)],
+        [(91, tick), (96, tick), (0, 0), (0, 0)],
+        [(67, pop), (72, pop), (76, soft), (0, 0)],
+        [(2, 0), (48, pop), (1, 0), (0, 0)],
+        [(84, pop), (1, 0), (88, tick), (0, 0)],
+        [(72, pop), (2, 0), (79, pop), (84, pop)],
+        [(2, 0), (60, pop), (2, 0), (72, pop)],
+        [(91, tick), (96, tick), (100, tick), (103, tick)],
+        [(72, pop), (76, pop), (79, pop), (84, pop)],
+        [(72, pop), (79, pop), (84, pop), (91, pop)],
+        [(2, 0), (60, pop), (55, pop), (48, pop)],
+        [(79, soft), (84, soft), (0, 0), (0, 0)],
+        [(1, 0), (1, 0), (1, 0), (67, tick)],
+        [(60, pop), (48, soft), (0, 0), (0, 0)],
+    ]
+    raw = bytearray()
+    for seq in seqs:
+        if len(seq) != 4:
+            raise SystemExit("sfx steps")
+        for note, tone in seq:
+            if note < 3:
+                raw.extend(struct.pack("<HH", note, 0))
+            else:
+                raw.extend(struct.pack("<HH", reg(note), tone))
+    return bytes(raw)
 
 
 def assets():
@@ -333,6 +368,7 @@ def assets():
     for a, c in zip(MELODY, BASS):
         music.extend(struct.pack("<HH", reg(a), reg(c)))
     put(0x3400, music)
+    put(0x3600, sfx_blob())
     blob, frames = build_gems()
     put(0x4000, blob)
     put(0x8000, make_title(frames).tobytes())

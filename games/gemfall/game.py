@@ -9,6 +9,7 @@ SRAM=234881024
 GEM=134299648
 LAB=134293504
 MUS=134296576
+SFX=134297088
 TITLEBG=134316032
 PLAYBG=134356992
 OX=0
@@ -78,6 +79,11 @@ K_REP=60
 K_RDIR=61
 K_SUB=62
 K_BF=63
+K_BGM=64
+K_SFK=65
+K_SFS=66
+K_SFW=67
+K_SPN=68
 K_B=80
 K_O=160
 K_M=240
@@ -725,6 +731,8 @@ def tally(extra):
     if get(K_KIND)==4:cap=80
     if mult>cap:mult=cap
     pts=n*10*mult+bonus+extra
+    if bonus>0:setv(K_SPN,1)
+    else:setv(K_SPN,0)
     add_score(pts)
     setv(K_LAST,pts)
     setv(K_POPV,pts)
@@ -742,11 +750,12 @@ def start_clear():
         return 0
     setv(K_ANIM,3)
     setv(K_ANIMT,0)
-    if get(K_KIND)==4:
-        if get(K_CHAIN)>=3:noise(1)
-        else:noise(0)
-    elif get(K_LAST)>=400:noise(1)
-    elif get(K_LAST)>=120:noise(0)
+    if get(K_SPN):sfx(9)
+    elif get(K_KIND)==4:
+        if get(K_CHAIN)>=3:sfx(8)
+        else:sfx(7)
+    elif get(K_CHAIN)>1:sfx(7)
+    else:sfx(6)
     return 1
 def commit_clear():
     y=0
@@ -1027,6 +1036,7 @@ def save_sram():
     write32(10,get(K_BZ))
     write32(14,get(K_QMASK))
     write32(18,get(K_BF))
+    wb(SRAM+22,get(K_BGM))
 def load_sram():
     if rb(SRAM)!=165:return 0
     v=rb(SRAM+1)
@@ -1037,6 +1047,9 @@ def load_sram():
     setv(K_BZ,read32(10))
     setv(K_QMASK,read32(14))
     if v==2:setv(K_BF,read32(18))
+    b=rb(SRAM+22)
+    if b==0:setv(K_BGM,0)
+    else:setv(K_BGM,1)
     return 1
 def consider_best():
     k=get(K_KIND)
@@ -1062,25 +1075,51 @@ def consider_best():
         setv(K_NEW,1)
         save_sram()
 def noise(big):
-    if get(K_SND)==0:return 0
     wh(IO+120,0x8140)
     if big:wh(IO+124,0x8045)
     else:wh(IO+124,0x8023)
     return 1
-def tone(freq):
-    if get(K_SND)==0:return 0
-    wh(IO+104,61834)
-    wh(IO+108,32768+freq)
-    setv(K_LOCK,10)
+def sfx(kind):
+    setv(K_SFK,kind)
+    setv(K_SFS,0)
+    setv(K_SFW,0)
     return 1
-def toggle_sound():
-    if get(K_SND):
-        setv(K_SND,0)
-        wh(IO+128,0)
-    else:
-        setv(K_SND,1)
-        wh(IO+128,0xFF77)
-        wh(IO+132,128)
+def sfx_tick():
+    k=get(K_SFK)
+    if k==0:return 0
+    w=get(K_SFW)
+    if w>0:
+        setv(K_SFW,w-1)
+        setv(K_LOCK,2)
+        return 1
+    s=get(K_SFS)
+    if s>=4:
+        setv(K_SFK,0)
+        return 0
+    addr=SFX+((k-1)<<4)+(s<<2)
+    per=rh(addr)
+    env=rh(addr+2)
+    setv(K_SFS,s+1)
+    setv(K_SFW,3)
+    setv(K_LOCK,4)
+    if per==0:
+        setv(K_SFK,0)
+        return 0
+    if per<3:
+        noise(per-1)
+        return 1
+    wh(IO+104,env)
+    wh(IO+108,32768+per)
+    return 1
+def toggle_music():
+    if get(K_BGM):
+        setv(K_BGM,0)
+        wh(IO+98,0)
+        wh(IO+100,0)
+    else:setv(K_BGM,1)
+    save_sram()
+    sfx(1)
+    return 1
 def end_game(reason):
     setv(K_REASON,reason)
     setv(K_MODE,5)
@@ -1091,8 +1130,8 @@ def end_game(reason):
         q=get(K_QID)
         setv(K_QMASK,get(K_QMASK)|(1<<q))
         save_sram()
-    if reason==1:tone(1400)
-    else:noise(1)
+    if reason==1:sfx(11)
+    else:sfx(12)
 def level_check():
     guard=0
     while (guard<6)&(get(K_SCORE)-get(K_BASE)>=get(K_GOAL)):
@@ -1100,7 +1139,7 @@ def level_check():
         setv(K_LEVEL,get(K_LEVEL)+1)
         retarget()
         setv(K_LVF,50)
-        tone(1000)
+        sfx(10)
         guard=guard+1
 def settle():
     if get(K_MODE)!=3:return 0
@@ -1123,6 +1162,7 @@ def settle():
             setv(K_ANIM,5)
             setv(K_ANIMT,0)
             setv(K_NOMV,36)
+            sfx(14)
             return 1
         plant_move()
         setv(K_SHUF,0)
@@ -1284,7 +1324,7 @@ def begin_swap(x1,y1,x2,y2):
     if legal(x1,y1,x2,y2)==0:
         setv(K_ANIM,2)
         setv(K_ANIMT,0)
-        noise(0)
+        sfx(5)
         return 0
     swap_pair(x1,y1,x2,y2)
     setv(K_PX,x2)
@@ -1296,7 +1336,7 @@ def begin_swap(x1,y1,x2,y2):
     setv(K_CASC,0)
     setv(K_BSTEP,0)
     setv(K_CHAIN,1)
-    tone(700)
+    sfx(4)
     return 1
 def dir_swap(d):
     x=get(K_SX)
@@ -1327,9 +1367,11 @@ def press_a():
             setv(K_SEL,1)
             setv(K_SX,x)
             setv(K_SY,y)
-            tone(500)
+            sfx(3)
+        else:sfx(5)
         return 0
     setv(K_SEL,0)
+    sfx(1)
     return 0
 def steer(keys):
     d=0
@@ -1412,18 +1454,21 @@ def update_play(keys,hit):
             return 0
     if hit&8:
         setv(K_MODE,4)
+        sfx(15)
         return 0
-    if hit&4:toggle_sound()
+    if hit&4:toggle_music()
     steer(keys)
     if hit&2:
         setv(K_SEL,0)
         setv(K_IDLE,0)
         setv(K_HINT,0)
+        sfx(1)
     if hit&1:press_a()
     if (hit&512)|(hit&256):
         find_hint()
         setv(K_HINT,180)
         setv(K_IDLE,0)
+        sfx(13)
     hud_tick()
     return 1
 def update_title(keys,hit):
@@ -1431,13 +1476,14 @@ def update_title(keys,hit):
         m=get(K_MENU)-1
         if m<0:m=5
         setv(K_MENU,m)
-        tone(480)
+        sfx(1)
     elif hit&128:
         m=get(K_MENU)+1
         if m>5:m=0
         setv(K_MENU,m)
-        tone(480)
+        sfx(1)
     if (hit&1)|(hit&8):
+        sfx(2)
         m=get(K_MENU)
         if m==0:start_run(0,-1)
         if m==1:start_run(1,-1)
@@ -1449,34 +1495,42 @@ def update_title(keys,hit):
         if m==5:
             setv(K_MODE,1)
             setv(K_HELP,0)
-    if hit&4:toggle_sound()
+    if hit&4:toggle_music()
 def update_help(keys,hit):
     if hit&1:
         if get(K_HELP)==0:setv(K_HELP,1)
         else:setv(K_MODE,0)
     if hit&2:setv(K_MODE,0)
     if hit&8:setv(K_MODE,0)
+    if hit&4:toggle_music()
 def update_quest(keys,hit):
     if hit&64:
         m=get(K_MENU)-1
         if m<0:m=7
         setv(K_MENU,m)
-        tone(480)
+        sfx(1)
     elif hit&128:
         m=get(K_MENU)+1
         if m>7:m=0
         setv(K_MENU,m)
-        tone(480)
-    if (hit&1)|(hit&8):start_run(3,get(K_MENU))
+        sfx(1)
+    if (hit&1)|(hit&8):
+        sfx(2)
+        start_run(3,get(K_MENU))
     if hit&2:setv(K_MODE,0)
+    if hit&4:toggle_music()
 def update_pause(keys,hit):
-    if (hit&1)|(hit&8):setv(K_MODE,3)
+    if (hit&1)|(hit&8):
+        sfx(2)
+        setv(K_MODE,3)
     if hit&2:
         consider_best()
         setv(K_MODE,0)
+    if hit&4:toggle_music()
 def update_over(keys,hit):
     if (hit&1)|(hit&8):start_run(get(K_KIND),get(K_QID))
     if hit&2:setv(K_MODE,0)
+    if hit&4:toggle_music()
 def start_run(kind,q):
     setv(K_MODE,3)
     setv(K_KIND,kind)
@@ -1521,7 +1575,9 @@ def start_run(kind,q):
     if kind==3:setup_quest(q)
     find_hint()
 def music():
-    if get(K_SND)==0:return 0
+    if get(K_MODE)!=3:setv(K_TICK,get(K_TICK)+1)
+    sfx_tick()
+    if get(K_BGM)==0:return 0
     if get(K_LOCK)>0:
         setv(K_LOCK,get(K_LOCK)-1)
         return 0
@@ -1766,7 +1822,7 @@ def draw_hud():
     if get(K_KIND)==2:label(x,2,L_ZEN,10,1)
     if get(K_KIND)==3:label(x,2,L_SPARK+get(K_QID),10,1)
     if get(K_KIND)==4:label(x,2,L_FRENZY,10,1)
-    if get(K_SND)==0:label(x,12,L_SNDOFF,9,1)
+    if get(K_BGM)==0:label(x,12,L_SNDOFF,9,1)
     label(x,24,L_SCORE,5,1)
     number(x,34,get(K_SCORE),10)
     label(x,46,L_BEST,6,1)
@@ -1824,33 +1880,62 @@ def draw_play():
     dma(PLAYBG,FRAME,9600)
     draw_board()
     draw_hud()
+def parade():
+    i=0
+    t=get(K_TICK)
+    while i<7:
+        x=mod(t+t+i*36,240)
+        yy=0
+        if (t+i)&8:yy=1
+        blit_key(GEM+i*SPR,x,yy)
+        i=i+1
+    return 1
+def gem_dot(x,y,c):
+    rect(x+2,y,2,1,c)
+    rect(x+1,y+1,4,1,c)
+    rect(x,y+2,6,2,c)
+    rect(x+1,y+4,4,1,c)
+    rect(x+2,y+5,2,1,c)
+    return 1
 def draw_title():
     dma(TITLEBG,FRAME,9600)
-    label(48,16,L_TITLE,10,2)
-    label(96,40,L_MATCH3,5,1)
-    label(90,54,L_HOME,6,1)
+    parade()
+    c=10
+    if get(K_TICK)&16:c=7
+    label(48,22,L_TITLE,c,2)
+    label(96,44,L_MATCH3,5,1)
+    label(90,56,L_HOME,6,1)
     m=get(K_MENU)
-    label(36,78,L_CLASSIC,5,1)
-    label(36,88,L_BLITZ,5,1)
-    label(36,98,L_FRENZY,10,1)
-    label(36,108,L_ZEN,5,1)
-    label(36,118,L_QUESTS,5,1)
-    label(36,128,L_HOW,5,1)
-    rect(24,78+m*10,6,6,10)
-    if m==0:label(132,82,L_CLIMB,6,1)
-    if m==1:label(132,82,L_ONEMIN,6,1)
-    if m==2:label(132,82,L_WILD,10,1)
-    if m==3:label(132,82,L_ENDLESS,6,1)
-    if m==4:label(132,82,L_SELECTQ,6,1)
+    rect(16,77+m*10,112,10,3)
+    dc=10
+    if get(K_TICK)&8:dc=7
+    gem_dot(22,79+m*10,dc)
+    label(40,78,L_CLASSIC,5,1)
+    label(40,88,L_BLITZ,5,1)
+    label(40,98,L_FRENZY,10,1)
+    label(40,108,L_ZEN,5,1)
+    label(40,118,L_QUESTS,5,1)
+    label(40,128,L_HOW,5,1)
+    if m==0:label(40,78,L_CLASSIC,10,1)
+    if m==1:label(40,88,L_BLITZ,10,1)
+    if m==2:label(40,98,L_FRENZY,7,1)
+    if m==3:label(40,108,L_ZEN,10,1)
+    if m==4:label(40,118,L_QUESTS,10,1)
+    if m==5:label(40,128,L_HOW,10,1)
+    if m==0:label(136,86,L_CLIMB,6,1)
+    if m==1:label(136,86,L_ONEMIN,6,1)
+    if m==2:label(136,86,L_WILD,10,1)
+    if m==3:label(136,86,L_ENDLESS,6,1)
+    if m==4:label(136,86,L_SELECTQ,6,1)
     best=get(K_BC)
     if m==1:best=get(K_BB)
     if m==2:best=get(K_BF)
     if m==3:best=get(K_BZ)
     if m<4:
-        label(132,104,L_BEST,6,1)
-        number(132,116,best,10)
-    if get(K_SND):label(148,64,L_SNDON,8,1)
-    else:label(148,64,L_SNDOFF,9,1)
+        label(136,108,L_BEST,6,1)
+        number(136,120,best,10)
+    if get(K_BGM):label(150,62,L_SNDON,8,1)
+    else:label(150,62,L_SNDOFF,9,1)
 def draw_help():
     dma(TITLEBG,FRAME,9600)
     panel(10,8,220,144)
@@ -1932,6 +2017,7 @@ def main():
         i=i+1
     setv(K_RNG,262143)
     setv(K_SND,1)
+    setv(K_BGM,1)
     setv(K_MENU,0)
     wh(IO,0x0484)
     dma(ART,83886080,128)
