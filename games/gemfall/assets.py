@@ -33,19 +33,10 @@ LABELS = [
     "D-PAD SWAP", "B CANCEL", "RED GEMS", "FLAMES", "STARS",
     "RISE AFTER A VALID SWAP", "MATCH THEM BEFORE THEY FLY",
     "MATCH BESIDE ROCKS", "THEN MATCH THE GOLD", "MATCH GEMS ON ICE",
+    "L/R HINT", "L/R SHOWS A HINT", "SWAP THESE",
 ]
 
-# Sparse pulse. No runs of notes, so a match never sounds like a fanfare.
-MELODY = [
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-]
+# Sparse pulse bass on its own hardware channel.
 BASS = [
     48, 0, 0, 0, 0, 0, 0, 0,
     43, 0, 0, 0, 0, 0, 0, 0,
@@ -296,35 +287,34 @@ def env(vol, duty, step, length):
 
 
 def sfx_blob():
-    blip = env(10, 2, 1, 44)
-    tap = env(7, 1, 1, 52)
-    # period 0 ends, 1 is a small noise, 2 is a big noise, 3 is a quiet click.
+    blip = env(4, 2, 1, 44)
+    tap = env(3, 1, 1, 48)
+    click = env(2, 1, 1, 54)
+    # Each effect reaches zero volume before its length timer stops it.
     seqs = [
-        [(3, 0), (0, 0), (0, 0), (0, 0)],
+        [(58, click), (0, 0), (0, 0), (0, 0)],
         [(64, blip), (67, blip), (0, 0), (0, 0)],
         [(62, tap), (0, 0), (0, 0), (0, 0)],
         [(55, blip), (59, blip), (0, 0), (0, 0)],
-        [(2, 0), (48, tap), (0, 0), (0, 0)],
-        [(62, blip), (1, 0), (0, 0), (0, 0)],
+        [(48, tap), (0, 0), (0, 0), (0, 0)],
+        [(62, blip), (55, tap), (0, 0), (0, 0)],
         [(60, blip), (65, blip), (0, 0), (0, 0)],
-        [(2, 0), (50, blip), (0, 0), (0, 0)],
+        [(50, blip), (0, 0), (0, 0), (0, 0)],
         [(64, blip), (67, tap), (0, 0), (0, 0)],
         [(60, blip), (67, blip), (0, 0), (0, 0)],
         [(60, blip), (67, blip), (0, 0), (0, 0)],
-        [(2, 0), (45, tap), (0, 0), (0, 0)],
+        [(45, tap), (0, 0), (0, 0), (0, 0)],
         [(64, tap), (0, 0), (0, 0), (0, 0)],
-        [(1, 0), (1, 0), (0, 0), (0, 0)],
+        [(50, tap), (55, tap), (0, 0), (0, 0)],
         [(50, tap), (0, 0), (0, 0), (0, 0)],
+        [(57, tap), (0, 0), (0, 0), (0, 0)],
     ]
     raw = bytearray()
     for seq in seqs:
         if len(seq) != 4:
             raise SystemExit("sfx steps")
         for note, tone in seq:
-            if note < 4:
-                raw.extend(struct.pack("<HH", note, 0))
-            else:
-                raw.extend(struct.pack("<HH", reg(note), tone))
+            raw.extend(struct.pack("<HH", reg(note), tone))
     return bytes(raw)
 
 
@@ -364,11 +354,11 @@ def assets():
         if len(s) > 31 or any(ch not in allowed for ch in s):
             raise SystemExit("bad label %d %r" % (i, s))
         put(0x2800 + i * 32, s.encode() + b"\0")
-    if len(MELODY) != 64 or len(BASS) != 64:
+    if len(BASS) != 64:
         raise SystemExit("music")
     music = bytearray()
-    for a, c in zip(MELODY, BASS):
-        music.extend(struct.pack("<HH", reg(a), reg(c)))
+    for note in BASS:
+        music.extend(struct.pack("<H", reg(note)))
     put(0x3400, music)
     put(0x3600, sfx_blob())
     blob, frames = build_gems()

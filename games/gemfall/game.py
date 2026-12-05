@@ -6,6 +6,7 @@ IRQ_HANDLER=134217932
 BIOS_IRQ_VECTOR=50364412
 VBLANK_UNITS=4389
 SECOND_UNITS=262144
+HINT_DELAY=300
 ART=134283264
 FRAME=33554432
 S=33652736
@@ -69,7 +70,6 @@ K_CASC=46
 K_PMOVE=47
 K_BSTEP=48
 K_SHUF=49
-K_LOCK=50
 K_QMASK=51
 K_HELP=52
 K_NOMV=53
@@ -95,6 +95,8 @@ K_KEYS=72
 K_SAMPLED_KEYS=73
 K_INPUT_READ=74
 K_INPUT_WRITE=75
+K_HINT_WAIT=76
+K_HINT_VALID=77
 K_B=80
 K_O=160
 K_M=240
@@ -159,7 +161,6 @@ L_ANEXT=63
 L_APLAY=64
 L_GO=65
 L_BACK=66
-L_HINT=67
 L_SHUFFLE=68
 L_X=69
 L_LV=70
@@ -182,6 +183,9 @@ L_MATCH_WINGS=87
 L_MATCH_ROCKS=88
 L_MATCH_GOLD=89
 L_ICE_HELP=90
+L_HINT_KEY=91
+L_HINT_HELP=92
+L_HINT_SWAP=93
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -788,7 +792,7 @@ def start_clear():
         return 0
     setv(K_ANIM,3)
     setv(K_ANIMT,0)
-    noise(0)
+    sfx(16)
     return 1
 def commit_clear():
     y=0
@@ -1107,18 +1111,6 @@ def consider_best():
     if ch:
         setv(K_NEW,1)
         save_sram()
-def noise(big):
-    if big:
-        wh(IO+120,0x5138)
-        wh(IO+124,0xC065)
-    else:
-        wh(IO+120,0x313C)
-        wh(IO+124,0xC055)
-    return 1
-def click():
-    wh(IO+120,0x413C)
-    wh(IO+124,0xC03B)
-    return 1
 def sfx(kind):
     setv(K_SFK,kind)
     setv(K_SFS,0)
@@ -1130,7 +1122,6 @@ def sfx_tick():
     w=get(K_SFW)
     if w>0:
         setv(K_SFW,w-1)
-        setv(K_LOCK,2)
         return 1
     s=get(K_SFS)
     if s>=4:
@@ -1138,33 +1129,20 @@ def sfx_tick():
         return 0
     addr=SFX+((k-1)<<4)+(s<<2)
     per=rh(addr)
-    env=rh(addr+2)
-    setv(K_SFS,s+1)
-    setv(K_SFW,3)
-    setv(K_LOCK,4)
     if per==0:
         setv(K_SFK,0)
-        wh(IO+104,0)
         return 0
-    if per==3:
-        click()
-        setv(K_SFK,0)
-        wh(IO+104,0)
-        return 1
-    if per<3:
-        noise(per-1)
-        return 1
-    wh(IO+104,env)
+    setv(K_SFS,s+1)
+    setv(K_SFW,3)
+    # Channel 2 effects decay to silence before their length expires.
+    wh(IO+104,rh(addr+2))
     wh(IO+108,49152+per)
     return 1
 def toggle_music():
     if get(K_BGM):
         setv(K_BGM,0)
-        wh(IO+98,0)
-        wh(IO+100,0)
     else:setv(K_BGM,1)
     save_sram()
-    sfx(1)
     return 1
 def end_game(reason):
     setv(K_REASON,reason)
@@ -1217,7 +1195,8 @@ def settle():
         setv(K_PREF,0)
         return 2
     setv(K_SHUF,0)
-    find_hint()
+    setv(K_HINT_VALID,find_hint())
+    setv(K_HINT_WAIT,0)
     setv(K_IDLE,0)
     consider_best()
     return 0
@@ -1402,12 +1381,15 @@ def dir_swap(d):
         setv(K_CX,nx)
         setv(K_CY,ny)
     return 1
+def hide_hint():
+    setv(K_HINT,0)
+    setv(K_HINT_WAIT,0)
 def press_a():
     if get(K_ANIM)!=0:return 0
     x=get(K_CX)
     y=get(K_CY)
     setv(K_IDLE,0)
-    setv(K_HINT,0)
+    hide_hint()
     if get(K_SEL)==0:
         if can_pick(x,y):
             setv(K_SEL,1)
@@ -1440,7 +1422,7 @@ def steer(keys):
     setv(K_REP,r+1)
     if go==0:return 0
     setv(K_IDLE,0)
-    setv(K_HINT,0)
+    hide_hint()
     if get(K_SEL):
         if r==0:dir_swap(d)
         return 1
@@ -1460,7 +1442,6 @@ def steer(keys):
 def hud_tick():
     if get(K_POP)>0:setv(K_POP,get(K_POP)-1)
     if get(K_SHAKE)>0:setv(K_SHAKE,get(K_SHAKE)-1)
-    if get(K_HINT)>0:setv(K_HINT,get(K_HINT)-1)
     if get(K_LVF)>0:setv(K_LVF,get(K_LVF)-1)
     if get(K_NOMV)>0:setv(K_NOMV,get(K_NOMV)-1)
     setv(K_TICK,get(K_TICK)+1)
@@ -1478,6 +1459,10 @@ def advance_clock(frame):
     elapsed=frame-get(K_CLOCK)
     setv(K_CLOCK,frame)
     if get(K_MODE)!=3:return 0
+    if (get(K_ANIM)==0)&(get(K_PHASE)==0)&(get(K_SEL)==0):
+        wait=get(K_HINT_WAIT)+elapsed
+        if wait>HINT_DELAY:wait=HINT_DELAY
+        setv(K_HINT_WAIT,wait)
     if get(K_TIME)<=0:return 0
     # 280896 CPU cycles per GBA frame at 16777216 Hz, reduced by 64.
     s=get(K_SUB)+elapsed*VBLANK_UNITS
@@ -1513,19 +1498,19 @@ def input_play(keys,hit,direction_changed):
             sfx(15)
         return 0
     if hit&4:toggle_music()
+    if ((hit&768)!=0)&(get(K_TIME)!=0):
+        setv(K_SEL,0)
+        setv(K_HINT,1)
+        setv(K_IDLE,0)
+        return 1
     if (get(K_ANIM)!=0)|(get(K_PHASE)!=0)|(get(K_TIME)==0):return 0
     if direction_changed:steer(keys)
     if hit&2:
+        if get(K_SEL):sfx(1)
         setv(K_SEL,0)
         setv(K_IDLE,0)
-        setv(K_HINT,0)
-        sfx(1)
+        hide_hint()
     if hit&1:press_a()
-    if (hit&512)|(hit&256):
-        find_hint()
-        setv(K_HINT,180)
-        setv(K_IDLE,0)
-        sfx(13)
     return 1
 def update_title(hit):
     if hit&64:
@@ -1650,7 +1635,7 @@ def start_run(kind,q):
     setv(K_BSTEP,0)
     setv(K_SHUF,0)
     setv(K_POP,0)
-    setv(K_HINT,0)
+    hide_hint()
     setv(K_SHAKE,0)
     setv(K_NEW,0)
     setv(K_IDLE,0)
@@ -1675,14 +1660,11 @@ def start_run(kind,q):
         setv(K_MULT,1)
     if kind==2:setv(K_GOAL,0)
     if kind==3:setup_quest(q)
-    find_hint()
+    setv(K_HINT_VALID,find_hint())
 def music():
     if get(K_MODE)!=3:setv(K_TICK,get(K_TICK)+1)
     sfx_tick()
     if get(K_BGM)==0:return 0
-    if get(K_LOCK)>0:
-        setv(K_LOCK,get(K_LOCK)-1)
-        return 0
     t=get(K_MUST)+1
     period=12
     if get(K_MODE)==3:
@@ -1694,18 +1676,11 @@ def music():
         return 0
     setv(K_MUST,0)
     pos=get(K_MUSP)
-    addr=MUS+(pos<<2)
-    a=rh(addr)
-    b=rh(addr+2)
-    wh(IO+96,0)
-    if a:
-        wh(IO+98,16754)
-        wh(IO+100,49152+a)
-    else:wh(IO+98,0)
-    if b:
-        wh(IO+104,16754)
-        wh(IO+108,49152+b)
-    else:wh(IO+104,0)
+    note=rh(MUS+(pos<<1))
+    if note:
+        # Channel 1 is reserved for music. Leave rests to the envelope.
+        wh(IO+98,0x3168)
+        wh(IO+100,49152+note)
     setv(K_MUSP,(pos+1)&63)
     return 1
 def px(x,y,c):
@@ -1891,11 +1866,20 @@ def shake_x():
     if s&1:return 1
     return 0
 def show_hint():
+    if get(K_MODE)!=3:return 0
+    if get(K_HINT_VALID)==0:return 0
+    if (get(K_ANIM)!=0)|(get(K_PHASE)!=0):return 0
     if get(K_SEL):return 0
-    if get(K_HINT)>0:return 1
-    if get(K_KIND)==2:
-        if get(K_IDLE)>900:return 1
-    return 0
+    return (get(K_HINT)>0)|(get(K_HINT_WAIT)>=HINT_DELAY)
+def draw_hint(sh):
+    x=OX+get(K_H1X)*GS+sh
+    y=OY+get(K_H1Y)*GS
+    bx=OX+get(K_H2X)*GS+sh
+    by=OY+get(K_H2Y)*GS
+    outline(x,y,GS,8)
+    outline(bx,by,GS,8)
+    if x==bx:rect(x+7,by-2,6,4,8)
+    else:rect(bx-2,y+7,4,6,8)
 def draw_board():
     sh=shake_x()
     clearing=get(K_ANIM)==3
@@ -1939,10 +1923,7 @@ def draw_board():
         draw_gem(get(K_BX),get(K_BY),OX+get(K_BX)*GS+(get(K_AX)-get(K_BX))*slide+sh,OY+get(K_BY)*GS+(get(K_AY)-get(K_BY))*slide,1)
     if get(K_SEL):jewel(OX+get(K_SX)*GS+sh,OY+get(K_SY)*GS)
     else:corners(OX+get(K_CX)*GS+sh,OY+get(K_CY)*GS,GS,5,5)
-    if show_hint():
-        if get(K_TICK)&32:
-            corners(OX+get(K_H1X)*GS+sh,OY+get(K_H1Y)*GS,GS,8,4)
-            corners(OX+get(K_H2X)*GS+sh,OY+get(K_H2Y)*GS,GS,8,4)
+    if show_hint():draw_hint(sh)
 def draw_quest_goal(x,y):
     q=get(K_QID)
     goal=L_GOAL
@@ -2019,7 +2000,8 @@ def draw_hud():
     if get(K_NOMV)>0:
         panel(16,66,128,22)
         label(28,72,L_SHUFFLE,10,1)
-    if show_hint():label(x,148,L_HINT,8,1)
+    if show_hint():label(x,148,L_HINT_SWAP,8,1)
+    elif get(K_SEL)==0:label(x,148,L_HINT_KEY,6,1)
 def draw_play():
     dma(PLAYBG,FRAME,9600)
     draw_board()
@@ -2100,9 +2082,10 @@ def draw_help():
         label(16,58,L_FULL,5,1)
         label(16,74,L_COMBINE,6,1)
         label(16,90,L_CONTROLS,5,1)
-        label(16,104,L_STARTP,6,1)
-        label(16,116,L_SELECTS,6,1)
-        label(16,132,L_APLAY,10,1)
+        label(16,102,L_STARTP,6,1)
+        label(16,113,L_SELECTS,6,1)
+        label(16,124,L_HINT_HELP,6,1)
+        label(16,138,L_APLAY,10,1)
 def draw_quests():
     dma(TITLEBG,FRAME,9600)
     panel(8,6,224,148)
@@ -2187,8 +2170,9 @@ def main():
     wh(IO,0x0484)
     dma(ART,83886080,128)
     wh(IO+132,128)
-    wh(IO+128,0xFF77)
+    wh(IO+128,0x3377)
     wh(IO+130,2)
+    wh(IO+96,0)
     wh(IO+32,256)
     wh(IO+34,0)
     wh(IO+36,0)

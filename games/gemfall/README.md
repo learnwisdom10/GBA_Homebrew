@@ -22,7 +22,7 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 | Classic | Endless levels. The goal starts at 900 and climbs. Score carries over. |
 | Blitz | 60 seconds. The multiplier climbs on cascades and falls if you idle. |
 | Frenzy | 90 seconds. Cascades raise a wild multiplier, shake the board, and detonate extra gems. Big chains add a second. |
-| Zen | No clock and no move limit. A hint appears after you have been still for a while. |
+| Zen | No clock and no move limit. |
 | Quests | Spark, Rubies, Frost, Wings, Vault, Pyre, Cross, Rush. |
 
 ## Controls
@@ -32,7 +32,7 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 | D-pad | Move the cursor. With a gem selected, the direction swaps it that way. Hold to repeat cursor movement. |
 | A | Select the gem under the cursor, or put it back. Confirm menus. |
 | B | Put a gem back. Leave a menu. |
-| L or R | Hint. |
+| L or R | Highlight a valid swap. A hint also appears after five seconds on a settled board with no gem selected. |
 | Start | Pause at any point during play. A resumes. B returns to the title or the quest list. |
 | Select | Mute the music. Match sounds keep playing. |
 
