@@ -1079,6 +1079,10 @@ def noise(big):
     if big:wh(IO+124,0x8045)
     else:wh(IO+124,0x8023)
     return 1
+def click():
+    wh(IO+120,0x413C)
+    wh(IO+124,0xC03B)
+    return 1
 def sfx(kind):
     setv(K_SFK,kind)
     setv(K_SFS,0)
@@ -1105,6 +1109,10 @@ def sfx_tick():
     if per==0:
         setv(K_SFK,0)
         return 0
+    if per==3:
+        click()
+        setv(K_SFK,0)
+        return 1
     if per<3:
         noise(per-1)
         return 1

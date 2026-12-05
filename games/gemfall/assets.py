@@ -296,9 +296,9 @@ def sfx_blob():
     tick = env(15, 2, 1, 1, 10)
     pop = env(15, 2, 2, 0, 16)
     soft = env(10, 1, 2, 0, 24)
-    # period 0 ends, 1 is a small noise, 2 is a big noise.
+    # period 0 ends, 1 is a small noise, 2 is a big noise, 3 is a quiet click.
     seqs = [
-        [(84, tick), (88, tick), (0, 0), (0, 0)],
+        [(3, 0), (0, 0), (0, 0), (0, 0)],
         [(72, pop), (76, pop), (79, pop), (84, pop)],
         [(91, tick), (96, tick), (0, 0), (0, 0)],
         [(67, pop), (72, pop), (76, soft), (0, 0)],
@@ -319,7 +319,7 @@ def sfx_blob():
         if len(seq) != 4:
             raise SystemExit("sfx steps")
         for note, tone in seq:
-            if note < 3:
+            if note < 4:
                 raw.extend(struct.pack("<HH", note, 0))
             else:
                 raw.extend(struct.pack("<HH", reg(note), tone))
