@@ -750,12 +750,7 @@ def start_clear():
         return 0
     setv(K_ANIM,3)
     setv(K_ANIMT,0)
-    if get(K_SPN):sfx(9)
-    elif get(K_KIND)==4:
-        if get(K_CHAIN)>=3:sfx(8)
-        else:sfx(7)
-    elif get(K_CHAIN)>1:sfx(7)
-    else:sfx(6)
+    noise(0)
     return 1
 def commit_clear():
     y=0
@@ -1608,12 +1603,15 @@ def music():
     addr=MUS+(pos<<2)
     a=rh(addr)
     b=rh(addr+2)
+    wh(IO+96,0)
     if a:
-        wh(IO+98,25216)
-        wh(IO+100,32768+a)
+        wh(IO+98,16754)
+        wh(IO+100,49152+a)
+    else:wh(IO+98,0)
     if b:
-        wh(IO+104,29504)
-        wh(IO+108,32768+b)
+        wh(IO+104,16754)
+        wh(IO+108,49152+b)
+    else:wh(IO+104,0)
     setv(K_MUSP,(pos+1)&63)
     return 1
 def px(x,y,c):
