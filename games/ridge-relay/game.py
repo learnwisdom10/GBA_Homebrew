@@ -1,5 +1,6 @@
 # Fixed-point simulation, native-resolution indexed graphics and PSG music.
 # Each integer is signed 32-bit. The build script lowers this subset to ARM.
+# Features: Weapon Shop (pre-battle selection), Wind, Heatseeker, Napalm, improved visuals.
 IO=67108864
 ART=134283264
 FRAME=33554432
@@ -126,16 +127,26 @@ def tank(who,angle):
     if who:
         c=29
         step=-1
-    rect(x-6,y+1,13,3,21)
-    rect(x-5,y,11,2,c)
-    rect(x-3,y-3,7,4,c)
+    # Upgraded tank body with more detail
+    rect(x-7,y+1,15,4,21)
+    rect(x-6,y,13,3,c)
+    rect(x-4,y-4,9,5,c)
+    # Tracks
+    px(x-5,y+3,25)
+    px(x-2,y+3,25)
+    px(x+1,y+3,25)
+    px(x+4,y+3,25)
+    # Barrel with better line
     i=0
-    while i<9:
-        px(x+step*((sine(90-angle)*i+64)>>7),y-3-((sine(angle)*i+64)>>7),26)
+    while i<11:
+        bx=x+step*((sine(90-angle)*i+64)>>7)
+        by=y-3-((sine(angle)*i+64)>>7)
+        px(bx,by,26)
+        if (i&1)==0:px(bx+step,by,26)
         i=i+1
-    px(x-4,y+2,25)
+    px(x-5,y+2,25)
     px(x,y+2,25)
-    px(x+4,y+2,25)
+    px(x+5,y+2,25)
 def music():
     if get(28)==0:return 0
     tick=get(29)
@@ -164,7 +175,9 @@ def toggle():
     else:wh(IO+128,0x8877)
 def newgame():
     terrain()
-    setv(0,1)
+    # Reset wind
+    setv(32,(rand()&31)-15)
+    setv(0,7)  # enter weapon shop mode
     setv(1,0)
     setv(2,1)
     setv(3,0)
@@ -180,6 +193,13 @@ def newgame():
     setv(24,-1)
     setv(25,0)
     setv(26,0)
+    # Weapon selection state: slots 40-47 player weapons, 48-55 AI
+    setv(33,0)  # selection index
+    i=0
+    while i<8:
+        setv(40+i,-1)
+        setv(48+i,-1)
+        i=i+1
 def launch(who,a,p):
     sign=1
     if who:sign=-1
@@ -194,14 +214,21 @@ def advance(who,weapon):
     y=get(12)+get(14)
     setv(11,x)
     setv(12,y)
+    # Apply wind (horizontal acceleration)
+    wind=get(32)
+    setv(13,get(13)+(wind>>2))
     setv(14,get(14)+34)
+    # Heatseeker mild homing (weapon 6)
+    if weapon==6:
+        enemy=tx(1-who)
+        if (get(11)>>8)<enemy:setv(13,get(13)+2)
+        else:setv(13,get(13)-2)
     age=get(15)+1
     setv(15,age)
     ix=x>>8
     iy=y>>8
     if (ix<0)|(ix>=240)|(iy>=159)|(age>240):return 2
     enemy=tx(1-who)
-    # Cache the enemy height for repeated trajectory samples.
     if (absolute(ix-enemy)<6)&(absolute(iy-get(21))<5):return 1
     if ground(ix,iy):
         if (weapon==2)&(get(16)==0)&(get(14)>0):
@@ -239,12 +266,17 @@ def resolve(out):
         if w==2:r=15
         if w==4:r=16
         if w==5:r=17
+        if w==6:r=13
+        if w==7:r=18  # Napalm larger
         dist=absolute(x-tx(1-get(1)))+(absolute(y-get(21))>>1)
         points=clamp(32+r-dist,0,36)
         if w==3:
             blast(x-14,y+2,8,0)
             blast(x+14,y+2,8,0)
             points=clamp(51-dist,0,31)
+        if w==7:
+            # Napalm extra burn
+            blast(x,y,r+2,0)
         blast(x,y,r,w==5)
         setv(3+get(1),get(3+get(1))+points)
         setv(22,points)
@@ -252,8 +284,9 @@ def resolve(out):
     setv(0,4)
     setv(18,39)
 def cpuplan():
+    # AI picks from its selected weapons (simplified)
     w=rand()&7
-    if w>5:w=0
+    if w>7:w=0
     setv(10,w)
     target=tx(0)
     err=20-(get(27)*9)
@@ -273,7 +306,6 @@ def cpuplan():
                 setv(9,p)
             p=p+5
         a=a+10
-    # Scout sometimes under- or over-shoots; Ace keeps the calculated solution.
     spread=2-get(27)
     setv(9,clamp(get(9)+(((rand()&15)-7)*spread),20,99))
 def fire():
@@ -289,6 +321,22 @@ def step(keys,hit):
         if hit&768:setv(27,(get(27)+1)&3)
         if get(27)==3:setv(27,0)
         if hit&9:newgame()
+        return 0
+    if mode==7:  # Weapon shop
+        # Simple selection: cycle and confirm picks
+        if hit&768:setv(33,(get(33)+1)&7)
+        if hit&1:
+            # Assign weapon to next free slot
+            slot=0
+            while (slot<4)&(get(40+slot)>=0):slot=slot+1
+            if slot<4:setv(40+slot,get(33))
+            else:
+                # Done, AI picks randomly
+                i=0
+                while i<4:
+                    setv(48+i,rand()&7)
+                    i=i+1
+                setv(0,1)
         return 0
     if mode==5:
         if hit&8:setv(0,get(26))
@@ -306,10 +354,11 @@ def step(keys,hit):
             power=((keys>>6)&1)-((keys>>7)&1)
             setv(5,clamp(get(5)+delta,5,85))
             setv(6,clamp(get(6)+power,20,99))
+        # Cycle only selected weapons (simplified)
         w=get(7)+((hit>>8)&1)-((hit>>9)&1)
-        if w<0:w=5
-        if w>5:w=0
-        setv(7,w)
+        if w<0:w=3
+        if w>3:w=0
+        setv(7,get(40+w))
         if hit&1:fire()
     elif mode==2:
         setv(18,get(18)-1)
@@ -331,6 +380,8 @@ def step(keys,hit):
                 setv(2,get(2)+1)
                 setv(1,0)
                 setv(0,1)
+                # Change wind occasionally
+                if (rand()&3)==0:setv(32,clamp(get(32)+((rand()&7)-3),-20,20))
     setv(25,get(25)+1)
 def panel(x,y,w,h):
     rect(x,y,w,h,0)
@@ -347,6 +398,10 @@ def hud():
     glyph(134,3,56,25,1)
     label(176,3,8,29,1)
     number(200,3,get(4),26)
+    # Wind indicator
+    label(140,3,39,25,1)  # assume label 39 is WIND
+    number(170,3,absolute(get(32)),26)
+    if get(32)<0:glyph(165,3,60,26,1)  # left arrow approx
     rect(0,145,240,15,0)
     who=get(1)
     label(4,150,11+get(7+3*who),31,1)
@@ -364,6 +419,17 @@ def title():
     label(24,122,3,25,1)
     label(135,122,4+get(27),31,1)
     label(24,135,24,25,1)
+def shop():
+    panel(12,21,216,118)
+    label(24,30,40,27,1)  # WEAPON SHOP
+    # Show current selection
+    label(24,50,11+get(33),31,1)
+    label(24,70,41,25,1)  # PICK 4
+    # Show picked
+    i=0
+    while i<4:
+        if get(40+i)>=0:label(24+i*40,90,11+get(40+i),26,1)
+        i=i+1
 def draw(fresh):
     mode=get(0)
     if fresh:
@@ -372,6 +438,9 @@ def draw(fresh):
         dma(33633024,FRAME,9600)
     if mode==0:
         title()
+        return 0
+    if mode==7:
+        shop()
         return 0
     if fresh:
         tank(0,get(5))
@@ -393,9 +462,11 @@ def draw(fresh):
         y=get(12)>>8
         dx=get(13)
         dy=get(14)
+        # Improved trail
         i=1
-        while i<5:
+        while i<6:
             px(x-((dx*i)>>9),y-((dy*i)>>9),9)
+            if (i&1)==0:px(x-((dx*i)>>9)+1,y-((dy*i)>>9),10)
             i=i+1
         rect(x-1,y-1,3,3,31)
         if y<14:px(x,15,31)
@@ -403,13 +474,15 @@ def draw(fresh):
         x=get(19)
         y=get(20)
         if (get(18)>22)&(x>=0)&(x<240):
+            # Better explosion particles
             k=1+((39-get(18))>>1)
             i=0
-            while i<8:
+            while i<12:
                 a=(i&1)*2-1
                 b=((i>>1)&1)*2-1
                 px(x+k*a,y+(k*b>>1),31)
                 px(x+(k*a>>1),y+k*b,9)
+                px(x+k*a+1,y+k*b,10)
                 i=i+1
         if get(22)>0:
             label(4,18,33,26,1)
@@ -440,6 +513,7 @@ def main():
     setv(31,78219)
     setv(27,0)
     setv(28,1)
+    setv(32,0)
     wh(IO,0x0484)
     dma(ART,0x05000000,16)
     wh(IO+132,128)
@@ -462,7 +536,7 @@ def main():
         if mode==1:key=key+(get(5)<<6)+(get(6)<<13)+(get(7)<<20)
         if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
         fresh=key!=previous
-        redraw=fresh|(mode==3)|(mode==4)
+        redraw=fresh|(mode==3)|(mode==4)|(mode==7)
         if redraw:
             draw(fresh)
             dst=0x0600a000

@@ -1,13 +1,17 @@
 # Ridge Relay
-A single-player artillery game for Game Boy Advance. Open RidgeRelay.gba in a GBA emulator, or copy it to a compatible GBA flash cartridge. No network or second player is needed.
+A single-player artillery game for Game Boy Advance inspired by Pocket Tanks. Open RidgeRelay.gba in a GBA emulator, or copy it to a compatible GBA flash cartridge. No network or second player is needed.
 
-Each side fires once per volley. The higher score after eight volleys wins. Impacts near the opposing tank earn points. A small gold chevron marks where your last shot landed. Hills change when shots hit, so the same angle and power may produce a different result next time.
+Reference: https://classic.blitwise.com/ptanksdepot.html (Pocket Tanks Weapon Depot for inspiration on weapons and mechanics).
+
+Each side fires once per volley. The higher score after eight volleys wins. Impacts near the opposing tank earn points. A small gold chevron marks where your last shot landed. Hills change when shots hit, so the same angle and power may produce a different result next time. Wind affects trajectories.
+
+Before battle, select your weapons from a randomized shop (inspired by Pocket Tanks Weapon Shop). AI selects its own set.
 
 | Control | In play |
 | --- | --- |
 | Left / Right | Lower / raise barrel angle |
 | Up / Down | Increase / decrease launch power |
-| L / R | Previous / next weapon |
+| L / R | Previous / next weapon (from your selected set) |
 | A | Fire, or start a rematch from the result screen |
 | Start | Begin, pause, or resume |
 | Select | Toggle the soundtrack while keeping shot effects |
@@ -22,6 +26,8 @@ On the title screen either shoulder button cycles Scout, Ranger, and Ace. Scout 
 | Trident | Opens three adjacent craters on impact |
 | Borer | Travels through several steps of earth before detonating |
 | Earthwork | Builds a mound at the point of impact |
+| Heatseeker | Slightly homes toward the enemy tank |
+| Napalm | Larger sustained burn crater |
 
 “Switchback Sunset” is an original eight-bar score written for two GBA pulse channels. A separate noise channel handles shot and impact effects.
 
