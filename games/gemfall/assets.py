@@ -29,6 +29,7 @@ LABELS = [
     "CLIMB THE LEVELS", "SELECT A TRIAL", "A NEXT", "A PLAY", "GO", "BACK",
     "HINT", "SHUFFLE", "X", "LV", "ICE", "GOLD", "FREE", "MADE", "HOMEBREW",
     "SPECIALS CAN COMBINE", "PAUSED", "TRY AGAIN",
+    "FRENZY", "EVERY MATCH POPS",
 ]
 
 # Melody is original. MIDI numbers, 0 is a rest. Eight bars, eight steps each.
@@ -63,6 +64,21 @@ def rgb555(h):
 
 def blank():
     return Image.new("L", (16, 16), 2)
+
+
+def fit(im):
+    src = im.load()
+    out = Image.new("L", (20, 20), 0)
+    dst = out.load()
+    y = 0
+    while y < 20:
+        sy = (y * 16) // 20
+        x = 0
+        while x < 20:
+            dst[x, y] = src[(x * 16) // 20, sy]
+            x += 1
+        y += 1
+    return out
 
 
 def diamond(fill, lite, dark):
@@ -236,8 +252,9 @@ def build_gems():
     frames.append(ice(False))
     frames.append(ice(True))
     frames.append(butterfly())
+    frames = [fit(im) for im in frames]
     blob = b"".join(im.tobytes() for im in frames)
-    if len(frames) != 27 or len(blob) != 27 * 256:
+    if len(frames) != 27 or len(blob) != 27 * 400:
         raise SystemExit("gem sheet")
     return blob, frames
 
@@ -250,21 +267,21 @@ def make_title(frames):
     d.rectangle((0, 0, 239, 159), outline=4)
     d.rectangle((3, 3, 236, 156), outline=3)
     d.rectangle((18, 78, 222, 150), fill=44, outline=4)
-    spots = [(8, 8, 0), (28, 18, 3), (214, 10, 4), (196, 22, 2), (12, 132, 1), (214, 132, 5)]
+    spots = [(4, 4, 0), (216, 4, 3), (4, 40, 2), (208, 128, 5)]
     for x, y, g in spots:
         im.paste(frames[g], (x, y))
-    im.paste(frames[21], (206, 46))
+    im.paste(frames[21], (200, 36))
     return im
 
 
 def make_board():
-    im = Image.new("L", (240, 160), 1)
+    im = Image.new("L", (240, 160), 2)
     d = ImageDraw.Draw(im)
-    d.rectangle((0, 0, 239, 159), outline=4)
-    d.rectangle((2, 2, 237, 157), outline=3)
-    d.rectangle((140, 4, 234, 154), fill=44, outline=4)
-    d.rectangle((6, 26, 136, 156), fill=2, outline=4)
-    d.rectangle((8, 28, 135, 155), fill=2)
+    d.rectangle((161, 0, 239, 159), fill=44)
+    d.line((160, 0, 160, 159), fill=4)
+    d.line((161, 0, 239, 0), fill=4)
+    d.line((239, 0, 239, 159), fill=4)
+    d.line((161, 159, 239, 159), fill=4)
     return im
 
 
@@ -304,7 +321,7 @@ def assets():
     for ch, pat in glyphs:
         put(0x200 + ord(ch) * 8, bytes.fromhex(pat))
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /+-")
-    if len(LABELS) > 80:
+    if len(LABELS) > 90:
         raise SystemExit("too many labels")
     for i, s in enumerate(LABELS):
         if len(s) > 31 or any(ch not in allowed for ch in s):

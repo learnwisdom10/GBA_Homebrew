@@ -21,6 +21,7 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, and Ze
 | --- | --- |
 | Classic | Endless levels. The goal starts at 900 and climbs. Score carries over. |
 | Blitz | 60 seconds. The multiplier climbs on cascades and falls if you idle. |
+| Frenzy | 90 seconds. Cascades raise a wild multiplier, shake the board, and detonate extra gems. Big chains add a second. |
 | Zen | No clock and no move limit. A hint appears after you have been still for a while. |
 | Quests | Spark, Rubies, Frost, Wings, Vault, Pyre, Cross, Rush. |
 

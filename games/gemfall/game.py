@@ -11,8 +11,10 @@ LAB=134293504
 MUS=134296576
 TITLEBG=134316032
 PLAYBG=134356992
-OX=8
-OY=28
+OX=0
+OY=0
+GS=20
+SPR=400
 K_RNG=1
 K_MODE=2
 K_KIND=3
@@ -75,6 +77,7 @@ K_LAST=59
 K_REP=60
 K_RDIR=61
 K_SUB=62
+K_BF=63
 K_B=80
 K_O=160
 K_M=240
@@ -148,6 +151,8 @@ L_MADE=74
 L_HOME=75
 L_SPEC=76
 L_TRY=78
+L_FRENZY=79
+L_WILD=80
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -695,8 +700,8 @@ def tally(extra):
                 v=cell(x,y)
                 o=over(x,y)
                 if seen==0:
-                    px=OX+x*16
-                    py=OY+y*16-6
+                    px=OX+x*GS
+                    py=OY+y*GS-6
                     seen=1
                 if get(K_QID)==1:
                     if color_only(v)==1:setv(K_PROG,get(K_PROG)+1)
@@ -712,18 +717,21 @@ def tally(extra):
     bonus=creation_bonus()
     mult=get(K_CHAIN)
     if mult<1:mult=1
-    if get(K_KIND)==1:
+    if (get(K_KIND)==1)|(get(K_KIND)==4):
         extra_m=get(K_MULT)
         if extra_m<1:extra_m=1
         mult=mult*extra_m
-    if mult>40:mult=40
+    cap=40
+    if get(K_KIND)==4:cap=80
+    if mult>cap:mult=cap
     pts=n*10*mult+bonus+extra
     add_score(pts)
     setv(K_LAST,pts)
     setv(K_POPV,pts)
     setv(K_POPX,px)
     setv(K_POPY,py)
-    if pts>=120:setv(K_POP,12)
+    if get(K_KIND)==4:setv(K_POP,18)
+    elif pts>=120:setv(K_POP,12)
     else:setv(K_POP,0)
 def consume_move():
     m=get(K_MOVES)
@@ -734,7 +742,10 @@ def start_clear():
         return 0
     setv(K_ANIM,3)
     setv(K_ANIMT,0)
-    if get(K_LAST)>=400:noise(1)
+    if get(K_KIND)==4:
+        if get(K_CHAIN)>=3:noise(1)
+        else:noise(0)
+    elif get(K_LAST)>=400:noise(1)
     elif get(K_LAST)>=120:noise(0)
     return 1
 def commit_clear():
@@ -773,7 +784,7 @@ def gravity():
                     setover(x,y,over(x,found))
                     setcell(x,found,0)
                     setover(x,found,0)
-                    setfall(x,y,(y-found)*16)
+                    setfall(x,y,(y-found)*GS)
                     anyf=1
             y=y-1
         n=0
@@ -789,7 +800,7 @@ def gravity():
         while i<n:
             setcell(x,i,1+mod(rand(),7))
             setover(x,i,0)
-            setfall(x,i,n*16)
+            setfall(x,i,n*GS)
             anyf=1
             i=i+1
         x=x+1
@@ -993,6 +1004,7 @@ def quest_met():
     return 0
 def timed():
     if get(K_KIND)==1:return 1
+    if get(K_KIND)==4:return 1
     if (get(K_KIND)==3)&(get(K_QID)==7):return 1
     return 0
 def read32(o):
@@ -1009,18 +1021,22 @@ def write32(o,v):
     wb(SRAM+o+3,(v>>24)&255)
 def save_sram():
     wb(SRAM,165)
-    wb(SRAM+1,1)
+    wb(SRAM+1,2)
     write32(2,get(K_BC))
     write32(6,get(K_BB))
     write32(10,get(K_BZ))
     write32(14,get(K_QMASK))
+    write32(18,get(K_BF))
 def load_sram():
     if rb(SRAM)!=165:return 0
-    if rb(SRAM+1)!=1:return 0
+    v=rb(SRAM+1)
+    if v==0:return 0
+    if v>2:return 0
     setv(K_BC,read32(2))
     setv(K_BB,read32(6))
     setv(K_BZ,read32(10))
     setv(K_QMASK,read32(14))
+    if v==2:setv(K_BF,read32(18))
     return 1
 def consider_best():
     k=get(K_KIND)
@@ -1037,6 +1053,10 @@ def consider_best():
     if k==2:
         if s>get(K_BZ):
             setv(K_BZ,s)
+            ch=1
+    if k==4:
+        if s>get(K_BF):
+            setv(K_BF,s)
             ch=1
     if ch:
         setv(K_NEW,1)
@@ -1115,6 +1135,23 @@ def settle():
     setv(K_IDLE,0)
     consider_best()
     return 0
+def frenzy_pop():
+    c=get(K_CHAIN)
+    m=get(K_MULT)+1
+    if c>=4:m=m+1
+    if m>20:m=20
+    setv(K_MULT,m)
+    if c<2:return 0
+    setv(K_SHAKE,c+2)
+    if c>=3:blast(mod(rand(),8),mod(rand(),8),1)
+    if c>=5:star_cross(mod(rand(),8),mod(rand(),8))
+    if c>=8:mark_color(1+mod(rand(),7))
+    if c>=3:expand()
+    if c>=4:
+        t=get(K_TIME)+1
+        if t>120:t=120
+        setv(K_TIME,t)
+    return 1
 def phase_check():
     if get(K_MODE)!=3:return 0
     if get(K_CASC)==1:setv(K_PREF,0)
@@ -1129,6 +1166,7 @@ def phase_check():
                 m=get(K_MULT)+1
                 if m>10:m=10
                 setv(K_MULT,m)
+        if get(K_KIND)==4:frenzy_pop()
         setv(K_CASC,1)
         if get(K_PMOVE)==1:
             consume_move()
@@ -1196,7 +1234,9 @@ def tick_fall():
         while x<8:
             f=fall(x,y)
             if f>0:
-                f=f-4
+                step=4
+                if get(K_KIND)==4:step=8
+                f=f-step
                 if f<0:f=0
                 setfall(x,y,f)
                 if f>0:moving=1
@@ -1227,7 +1267,9 @@ def tick_anim():
         return 0
     t=get(K_ANIMT)+1
     limit=8
-    if get(K_ANIM)==3:limit=8
+    if get(K_ANIM)==3:
+        limit=8
+        if get(K_KIND)==4:limit=4
     if get(K_ANIM)==5:limit=10
     if get(K_ANIM)==2:limit=8
     if t>=limit:anim_done()
@@ -1340,6 +1382,10 @@ def hud_tick():
             if get(K_IDLE)>100:
                 if get(K_MULT)>1:setv(K_MULT,get(K_MULT)-1)
                 setv(K_IDLE,40)
+        if get(K_KIND)==4:
+            if get(K_IDLE)>140:
+                if get(K_MULT)>1:setv(K_MULT,get(K_MULT)-1)
+                setv(K_IDLE,60)
 def clock_tick():
     if timed()==0:return 0
     if get(K_TIME)<=0:return 0
@@ -1383,23 +1429,24 @@ def update_play(keys,hit):
 def update_title(keys,hit):
     if hit&64:
         m=get(K_MENU)-1
-        if m<0:m=4
+        if m<0:m=5
         setv(K_MENU,m)
         tone(480)
     elif hit&128:
         m=get(K_MENU)+1
-        if m>4:m=0
+        if m>5:m=0
         setv(K_MENU,m)
         tone(480)
     if (hit&1)|(hit&8):
         m=get(K_MENU)
         if m==0:start_run(0,-1)
         if m==1:start_run(1,-1)
-        if m==2:start_run(2,-1)
-        if m==3:
+        if m==2:start_run(4,-1)
+        if m==3:start_run(2,-1)
+        if m==4:
             setv(K_MODE,2)
             setv(K_MENU,0)
-        if m==4:
+        if m==5:
             setv(K_MODE,1)
             setv(K_HELP,0)
     if hit&4:toggle_sound()
@@ -1467,6 +1514,9 @@ def start_run(kind,q):
     if kind==1:
         setv(K_TIME,60)
         setv(K_MULT,1)
+    if kind==4:
+        setv(K_TIME,90)
+        setv(K_MULT,1)
     if kind==2:setv(K_GOAL,0)
     if kind==3:setup_quest(q)
     find_hint()
@@ -1479,6 +1529,7 @@ def music():
     period=12
     if get(K_MODE)==3:
         if get(K_KIND)==1:period=8
+        if get(K_KIND)==4:period=5
         if get(K_KIND)==2:period=16
     if t<period:
         setv(K_MUST,t)
@@ -1587,26 +1638,27 @@ def show_time(x,y,sec,c):
     glyph(x+16,y,48+mod(s,10),c,1)
 def blit_fast(addr,x,y):
     j=0
-    while j<16:
+    while j<GS:
         yy=y+j
-        if (yy>=0)&(yy<160)&(x>=0)&(x<=224):
-            s=addr+(j<<4)
+        if (yy>=0)&(yy<160)&(x>=0)&(x<=220):
+            s=addr+j*GS
             d=FRAME+yy*240+x
             ww(d,rw(s))
             ww(d+4,rw(s+4))
             ww(d+8,rw(s+8))
             ww(d+12,rw(s+12))
+            ww(d+16,rw(s+16))
         j=j+1
 def blit_key(addr,x,y):
     j=0
-    while j<16:
+    while j<GS:
         yy=y+j
         if (yy>=0)&(yy<160):
             i=0
-            while i<16:
+            while i<GS:
                 xx=x+i
                 if (xx>=0)&(xx<240):
-                    c=rb(addr+(j<<4)+i)
+                    c=rb(addr+j*GS+i)
                     if (c!=0)&(c!=2):wb(FRAME+yy*240+xx,c)
                 i=i+1
         j=j+1
@@ -1622,19 +1674,36 @@ def sprite_of(x,y):
     if (v>=1)&(v<=7):return v-1
     return -1
 def box(x,y,c):
-    rect(x,y,16,1,c)
-    rect(x,y+15,16,1,c)
-    rect(x,y,1,16,c)
-    rect(x+15,y,1,16,c)
-def draw_gem(x,y,px,py,key):
+    rect(x,y,GS,1,c)
+    rect(x,y+GS-1,GS,1,c)
+    rect(x,y,1,GS,c)
+    rect(x+GS-1,y,1,GS,c)
+def corners(x,y,n,c,arm):
+    rect(x,y,arm,2,c)
+    rect(x,y,2,arm,c)
+    rect(x+n-arm,y,arm,2,c)
+    rect(x+n-2,y,2,arm,c)
+    rect(x,y+n-2,arm,2,c)
+    rect(x,y+n-arm,2,arm,c)
+    rect(x+n-arm,y+n-2,arm,2,c)
+    rect(x+n-2,y+n-arm,2,arm,c)
+def jewel(x,y):
+    arm=6
+    if get(K_TICK)&8:arm=8
+    corners(x,y,GS,10,arm)
+    px(x+2,y+2,7)
+    px(x+GS-3,y+2,7)
+    px(x+2,y+GS-3,7)
+    px(x+GS-3,y+GS-3,7)
+def draw_gem(x,y,px0,py,key):
     id=sprite_of(x,y)
     if id<0:return 0
-    if key:blit_key(GEM+id*256,px,py)
-    else:blit_fast(GEM+id*256,px,py)
+    if key|(px0&3):blit_key(GEM+id*SPR,px0,py)
+    else:blit_fast(GEM+id*SPR,px0,py)
     o=over(x,y)
-    if o==1:blit_key(GEM+24*256,px,py)
-    if o==2:blit_key(GEM+25*256,px,py)
-    if o==3:blit_key(GEM+26*256,px,py)
+    if o==1:blit_key(GEM+24*SPR,px0,py)
+    if o==2:blit_key(GEM+25*SPR,px0,py)
+    if o==3:blit_key(GEM+26*SPR,px0,py)
     return 1
 def hidden(x,y):
     if (get(K_ANIM)==1)|(get(K_ANIM)==2):
@@ -1659,116 +1728,129 @@ def draw_board():
         x=0
         while x<8:
             if hidden(x,y)==0:
-                px0=OX+x*16+sh
-                py0=OY+y*16-fall(x,y)
-                draw_gem(x,y,px0,py0,0)
-                if (get(K_ANIM)==3)&marked(x,y):box(px0,py0,6)
+                px0=OX+x*GS+sh
+                py0=OY+y*GS-fall(x,y)
+                flash=0
+                if (get(K_ANIM)==3)&marked(x,y)&(get(K_KIND)==4):
+                    if (get(K_ANIMT)&1)==0:flash=1
+                if flash:rect(px0,py0,GS,GS,10)
+                else:
+                    draw_gem(x,y,px0,py0,0)
+                    if (get(K_ANIM)==3)&marked(x,y):box(px0,py0,6)
             x=x+1
         y=y-1
     if get(K_ANIM)==1:
         t=get(K_ANIMT)
-        slide=(8-t)*2
+        slide=divide((8-t)*GS,8)
         if slide<0:slide=0
-        draw_gem(get(K_BX),get(K_BY),OX+get(K_BX)*16+(get(K_AX)-get(K_BX))*slide+sh,OY+get(K_BY)*16+(get(K_AY)-get(K_BY))*slide,1)
-        draw_gem(get(K_AX),get(K_AY),OX+get(K_AX)*16+(get(K_BX)-get(K_AX))*slide+sh,OY+get(K_AY)*16+(get(K_BY)-get(K_AY))*slide,1)
+        draw_gem(get(K_BX),get(K_BY),OX+get(K_BX)*GS+(get(K_AX)-get(K_BX))*slide+sh,OY+get(K_BY)*GS+(get(K_AY)-get(K_BY))*slide,1)
+        draw_gem(get(K_AX),get(K_AY),OX+get(K_AX)*GS+(get(K_BX)-get(K_AX))*slide+sh,OY+get(K_AY)*GS+(get(K_BY)-get(K_AY))*slide,1)
     if get(K_ANIM)==2:
         t=get(K_ANIMT)
         n=t
         if t>4:n=8-t
         if n<0:n=0
         slide=n*2
-        draw_gem(get(K_AX),get(K_AY),OX+get(K_AX)*16+(get(K_BX)-get(K_AX))*slide+sh,OY+get(K_AY)*16+(get(K_BY)-get(K_AY))*slide,1)
-        draw_gem(get(K_BX),get(K_BY),OX+get(K_BX)*16+(get(K_AX)-get(K_BX))*slide+sh,OY+get(K_BY)*16+(get(K_AY)-get(K_BY))*slide,1)
-    if (get(K_TICK)&8)==0:
-        box(OX+get(K_CX)*16+sh,OY+get(K_CY)*16,7)
-    if get(K_SEL):box(OX+get(K_SX)*16+sh,OY+get(K_SY)*16,10)
+        draw_gem(get(K_AX),get(K_AY),OX+get(K_AX)*GS+(get(K_BX)-get(K_AX))*slide+sh,OY+get(K_AY)*GS+(get(K_BY)-get(K_AY))*slide,1)
+        draw_gem(get(K_BX),get(K_BY),OX+get(K_BX)*GS+(get(K_AX)-get(K_BX))*slide+sh,OY+get(K_BY)*GS+(get(K_AY)-get(K_BY))*slide,1)
+    if get(K_SEL):jewel(OX+get(K_SX)*GS+sh,OY+get(K_SY)*GS)
+    else:corners(OX+get(K_CX)*GS+sh,OY+get(K_CY)*GS,GS,5,5)
     if show_hint():
-        if get(K_TICK)&16:
-            box(OX+get(K_H1X)*16+sh,OY+get(K_H1Y)*16,8)
-            box(OX+get(K_H2X)*16+sh,OY+get(K_H2Y)*16,8)
+        if get(K_TICK)&32:
+            corners(OX+get(K_H1X)*GS+sh,OY+get(K_H1Y)*GS,GS,8,4)
+            corners(OX+get(K_H2X)*GS+sh,OY+get(K_H2Y)*GS,GS,8,4)
 def draw_hud():
-    label(146,8,L_SCORE,5,1)
-    number(146,18,get(K_SCORE),10)
-    label(146,32,L_BEST,6,1)
+    x=164
+    if get(K_KIND)==0:label(x,2,L_CLASSIC,10,1)
+    if get(K_KIND)==1:label(x,2,L_BLITZ,10,1)
+    if get(K_KIND)==2:label(x,2,L_ZEN,10,1)
+    if get(K_KIND)==3:label(x,2,L_SPARK+get(K_QID),10,1)
+    if get(K_KIND)==4:label(x,2,L_FRENZY,10,1)
+    if get(K_SND)==0:label(x,12,L_SNDOFF,9,1)
+    label(x,24,L_SCORE,5,1)
+    number(x,34,get(K_SCORE),10)
+    label(x,46,L_BEST,6,1)
     best=get(K_BC)
     if get(K_KIND)==1:best=get(K_BB)
     if get(K_KIND)==2:best=get(K_BZ)
-    number(146,42,best,5)
-    y=58
+    if get(K_KIND)==4:best=get(K_BF)
+    number(x,56,best,5)
+    y=70
     if get(K_KIND)==0:
-        label(146,y,L_LV,6,1)
-        number(164,y,get(K_LEVEL),5)
+        label(x,y,L_LV,6,1)
+        number(x+18,y,get(K_LEVEL),5)
         have=get(K_SCORE)-get(K_BASE)
-        bar(146,y+10,80,have,get(K_GOAL),8)
-        y=y+18
-    if get(K_KIND)==1:
-        label(146,y,L_MULTI,6,1)
-        glyph(186,y,88,10,1)
-        number(194,y,get(K_MULT),10)
+        bar(x,y+10,70,have,get(K_GOAL),8)
+        y=y+20
+    if (get(K_KIND)==1)|(get(K_KIND)==4):
+        label(x,y,L_MULTI,6,1)
+        glyph(x+32,y,88,10,1)
+        number(x+40,y,get(K_MULT),10)
         y=y+12
     if timed():
-        label(146,y,L_TIME,6,1)
-        show_time(176,y,get(K_TIME),7)
+        label(x,y,L_TIME,6,1)
+        show_time(x+32,y,get(K_TIME),7)
         y=y+12
     if get(K_MOVES)>=0:
-        label(146,y,L_MOVES,6,1)
-        number(188,y,get(K_MOVES),5)
+        label(x,y,L_MOVES,6,1)
+        number(x+36,y,get(K_MOVES),5)
         y=y+12
     if get(K_CHAIN)>1:
-        label(146,y,L_CHAIN,6,1)
-        number(188,y,get(K_CHAIN),10)
+        label(x,y,L_CHAIN,6,1)
+        number(x+36,y,get(K_CHAIN),10)
         y=y+12
     if get(K_KIND)==3:
-        label(146,y,L_SPARK+get(K_QID),5,1)
-        y=y+10
-        if (get(K_QID)==0)|(get(K_QID)==7):bar(146,y,80,get(K_SCORE),get(K_GOAL),10)
+        if (get(K_QID)==0)|(get(K_QID)==7):bar(x,y,70,get(K_SCORE),get(K_GOAL),10)
         else:
-            number(146,y,get(K_PROG),8)
-            glyph(170,y,47,6,1)
-            number(178,y,get(K_GOAL),6)
-    if get(K_POP)>0:number(get(K_POPX),get(K_POPY)-(12-get(K_POP)),get(K_POPV),6)
+            number(x,y,get(K_PROG),8)
+            glyph(x+20,y,47,6,1)
+            number(x+28,y,get(K_GOAL),6)
+    if get(K_POP)>0:
+        span=12
+        col=6
+        if get(K_KIND)==4:
+            span=18
+            col=10
+        number(get(K_POPX),get(K_POPY)-(span-get(K_POP)),get(K_POPV),col)
     if get(K_LVF)>10:
-        panel(36,64,96,28)
-        label(48,74,L_LV,10,2)
-        number(96,78,get(K_LEVEL),7)
+        panel(28,60,104,28)
+        label(40,68,L_LV,10,2)
+        number(88,72,get(K_LEVEL),7)
     if get(K_NOMV)>0:
-        panel(24,70,100,22)
-        label(36,76,L_SHUFFLE,10,1)
-    if show_hint():label(146,146,L_HINT,8,1)
+        panel(16,66,128,22)
+        label(28,72,L_SHUFFLE,10,1)
+    if show_hint():label(x,148,L_HINT,8,1)
 def draw_play():
     dma(PLAYBG,FRAME,9600)
-    label(10,6,L_TITLE,5,1)
-    if get(K_KIND)==0:label(70,6,L_CLASSIC,6,1)
-    if get(K_KIND)==1:label(70,6,L_BLITZ,6,1)
-    if get(K_KIND)==2:label(70,6,L_ZEN,6,1)
-    if get(K_KIND)==3:label(70,6,L_SPARK+get(K_QID),6,1)
-    if get(K_SND)==0:label(10,16,L_SNDOFF,9,1)
     draw_board()
     draw_hud()
 def draw_title():
     dma(TITLEBG,FRAME,9600)
-    label(48,18,L_TITLE,10,2)
-    label(96,42,L_MATCH3,5,1)
-    label(90,58,L_HOME,6,1)
+    label(48,16,L_TITLE,10,2)
+    label(96,40,L_MATCH3,5,1)
+    label(90,54,L_HOME,6,1)
     m=get(K_MENU)
-    label(40,88,L_CLASSIC,5,1)
-    label(40,100,L_BLITZ,5,1)
-    label(40,112,L_ZEN,5,1)
-    label(40,124,L_QUESTS,5,1)
-    label(40,136,L_HOW,5,1)
-    rect(26,88+m*12,8,8,10)
-    if m==0:label(140,96,L_CLIMB,6,1)
-    if m==1:label(140,96,L_ONEMIN,6,1)
-    if m==2:label(140,96,L_ENDLESS,6,1)
-    if m==3:label(140,96,L_SELECTQ,6,1)
+    label(36,78,L_CLASSIC,5,1)
+    label(36,88,L_BLITZ,5,1)
+    label(36,98,L_FRENZY,10,1)
+    label(36,108,L_ZEN,5,1)
+    label(36,118,L_QUESTS,5,1)
+    label(36,128,L_HOW,5,1)
+    rect(24,78+m*10,6,6,10)
+    if m==0:label(132,82,L_CLIMB,6,1)
+    if m==1:label(132,82,L_ONEMIN,6,1)
+    if m==2:label(132,82,L_WILD,10,1)
+    if m==3:label(132,82,L_ENDLESS,6,1)
+    if m==4:label(132,82,L_SELECTQ,6,1)
     best=get(K_BC)
     if m==1:best=get(K_BB)
-    if m==2:best=get(K_BZ)
-    if m<3:
-        label(140,112,L_BEST,6,1)
-        number(140,124,best,10)
-    if get(K_SND):label(148,68,L_SNDON,8,1)
-    else:label(148,68,L_SNDOFF,9,1)
+    if m==2:best=get(K_BF)
+    if m==3:best=get(K_BZ)
+    if m<4:
+        label(132,104,L_BEST,6,1)
+        number(132,116,best,10)
+    if get(K_SND):label(148,64,L_SNDON,8,1)
+    else:label(148,64,L_SNDOFF,9,1)
 def draw_help():
     dma(TITLEBG,FRAME,9600)
     panel(10,8,220,144)
