@@ -28,4 +28,11 @@ On the title screen either shoulder button cycles Scout, Ranger, and Ace. Scout 
 ## Rebuild
 Run `python3 build.py` from this directory with Python 3, Pillow and the LLVM 19 shared library with ARM support. The build compiles the integer-only game.py to ARM7TDMI machine code, includes artwork and note data from assets.py, and writes RidgeRelay.gba. The generated ROM has no Python runtime dependency.
 
-The ROM was exercised in the GBA.js software emulator through a complete eight-volley match and a rematch, including CPU turns, weapon changes, difficulty selection, pause, and music switching. Physical cartridge testing remains outstanding.
+Beta 2 uses a 512 KiB cartridge image. mGBA 0.10.5 and GBA.js both completed a cold boot, a full eight-volley match and a rematch. Physical cartridge testing remains outstanding.
+
+To run the mGBA regression on a system with the mGBA development headers and library installed:
+
+```sh
+cc test_mgba.c -lmgba -o test_mgba
+./test_mgba RidgeRelay.gba
+```

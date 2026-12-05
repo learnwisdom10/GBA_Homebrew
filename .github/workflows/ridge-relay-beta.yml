@@ -13,17 +13,17 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ridge-relay-v0.1.0-beta.1
+      TAG: ridge-relay-v0.1.0-beta.2
     steps:
       - name: Retrieve RidgeRelay.gba
-        run: gh api "repos/$GH_REPO/git/blobs/97211c8ea45c75dc547b6ba669d645771e3af2866eb1fb0220d618af22c694d9" --jq .content | base64 --decode > RidgeRelay.gba
+        run: gh api "repos/$GH_REPO/git/blobs/5b6df8602bd15011c368ab6b9e64f63a43af345e48b58be5a89f88d0e2dd0f7d" --jq .content | base64 --decode > RidgeRelay.gba
       - name: Retrieve SwitchbackSunset.mp3
         run: gh api "repos/$GH_REPO/git/blobs/55590baa92e6a7374394a5cc2b817fc2583a7a4c4f078c2dfc69d73f39cc7535" --jq .content | base64 --decode > SwitchbackSunset.mp3
       - name: Check asset integrity
         run: |
-          echo '78287a202ad08b39be6e07565761366f21dd7e7871e1f29b58e50104742adce8  RidgeRelay.gba' | sha256sum -c -
+          echo 'ea44c2975406a39785ab19be641ccba70ba33ce575cff488b7cd55be3ced191f  RidgeRelay.gba' | sha256sum -c -
           echo '2a9b982eb5e600cc3e963d5576c6a0bbcfe09845c88a9f39b6c13249222c42b7  SwitchbackSunset.mp3' | sha256sum -c -
       - name: Publish prerelease
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$TAG" RidgeRelay.gba SwitchbackSunset.mp3 --prerelease --target main --title 'Ridge Relay 0.1.0 Beta 1' --notes 'Play eight volleys against the CPU across destructible hills with six weapons, three difficulty levels, and an original soundtrack. Download RidgeRelay.gba to play. Start pauses the match and Select toggles music. Tested through a full match and rematch in GBA.js. Physical GBA testing is pending.'
+          gh release create "$TAG" RidgeRelay.gba SwitchbackSunset.mp3 --prerelease --target main --title 'Ridge Relay 0.1.0 Beta 2' --notes 'Fixes the mGBA startup crash at E3510000. Download RidgeRelay.gba and open it as a new game. The 512 KiB cartridge image passed cold boot, a full match, and a rematch in mGBA 0.10.5 and GBA.js. Physical GBA testing is pending.'

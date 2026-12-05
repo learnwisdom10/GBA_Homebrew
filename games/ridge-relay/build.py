@@ -104,6 +104,12 @@ rom[160:172]=b'RIDGE RELAY ';rom[172:178]=b'RRLY00';rom[178]=0x96;rom[189]=(-sum
 rom.extend(struct.pack('<4I',0xe59fd000,0xea000000+((base+entry-(0x80000c4+8))//4),0x03007e00,0))
 assert len(rom)==208
 rom.extend(code);assert len(rom)<65536
-rom.extend(bytes(65536-len(rom)));rom.extend(assets());rom.extend(bytes((-len(rom))%4))
+rom.extend(bytes(65536-len(rom)))
+rom.extend(assets())
+# Cartridge code and art use the ROM address space. A power-of-two image
+# larger than GBA work RAM also distinguishes this build from multiboot.
+minimum_cartridge_size = 512 * 1024
+cartridge_size = 1 << (max(len(rom), minimum_cartridge_size) - 1).bit_length()
+rom.extend(b'\xff' * (cartridge_size - len(rom)))
 (root/'RidgeRelay.gba').write_bytes(rom);obj.unlink()
 print('ROM',len(rom),'bytes, code',len(code))
