@@ -1,5 +1,5 @@
 # Fixed-point simulation, native-resolution indexed graphics and PSG music.
-# Memory-efficient advanced particles: 12 particles with gravity, velocity, fade.
+# Memory-efficient advanced particles + weapon-specific polish.
 # Features: Weapon Shop, Wind, Heatseeker, Napalm, score popups, screen flash,
 # aim ghost, particle variety, SRAM high scores, two music tracks, difficulty levels.
 IO=67108864
@@ -196,7 +196,10 @@ def spawn_particles(x,y,n,kind):
             c=31
             if kind==1:c=9
             if kind==2:c=22
-            if (rand()&3)==0:c=10
+            if kind==3:c=10
+            if kind==4:c=26
+            if kind==5:c=29
+            if (rand()&3)==0:c=c+1
             setv(base+5,c)
         i=i+1
 def update_particles():
@@ -209,9 +212,8 @@ def update_particles():
             vy=get(base+3)
             setv(base,get(base)+vx)
             setv(base+1,get(base+1)+vy)
-            setv(base+3,vy+8)  # gravity
+            setv(base+3,vy+8)
             setv(base+4,life-1)
-            # simple bounce on ground
             iy=get(base+1)>>8
             if iy>150:
                 setv(base+3,-(vy>>1))
@@ -261,7 +263,6 @@ def newgame():
         setv(40+i,-1)
         setv(48+i,-1)
         i=i+1
-    # clear particles
     i=0
     while i<12:
         setv(60+(i*6)+4,0)
@@ -348,11 +349,18 @@ def resolve(out):
         setv(37,x-8)
         setv(38,y-10)
         if points>=20:setv(34,8)
-        # Spawn advanced particles
+        # Weapon-specific particle polish
         kind=0
+        n=6
         if w==1:kind=1
+        if w==2:kind=3
+        if w==3:kind=4
         if w==5:kind=2
-        spawn_particles(x,y,8,kind)
+        if w==6:kind=5
+        if w==7:kind=3
+        if w==1:n=10
+        if w==7:n=9
+        spawn_particles(x,y,n,kind)
         if get(3)>load_high():save_high(get(3))
     noise(1)
     setv(0,4)
@@ -564,12 +572,22 @@ def draw(fresh):
         y=get(12)>>8
         dx=get(13)
         dy=get(14)
+        w=get(7+3*get(1))
+        # Weapon-colored trail polish
+        trail=9
+        if w==1:trail=10
+        if w==6:trail=26
+        if w==7:trail=29
         i=1
         while i<6:
-            px(x-((dx*i)>>9),y-((dy*i)>>9),9)
-            if (i&1)==0:px(x-((dx*i)>>9)+1,y-((dy*i)>>9),10)
+            px(x-((dx*i)>>9),y-((dy*i)>>9),trail)
+            if (i&1)==0:px(x-((dx*i)>>9)+1,y-((dy*i)>>9),trail+1)
             i=i+1
-        rect(x-1,y-1,3,3,31)
+        # Projectile core color by weapon
+        core=31
+        if w==6:core=26
+        if w==7:core=29
+        rect(x-1,y-1,3,3,core)
         if y<14:px(x,15,31)
     elif mode==4:
         x=get(19)
