@@ -1,0 +1,41 @@
+name: Publish Artillery Arcade 1.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/artillery-arcade-1.0.0.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: artillery-arcade-1.0.0
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: artillery-arcade-v1.0.0
+      TARGET: 81d4363fc87f49a5beff5dcb6cd1584741a65c5c05304aec6c294a93590dab0e
+    steps:
+      - name: Retrieve and verify release assets
+        run: |
+          gh api "repos/$GH_REPO/git/blobs/3436a984eab6208f45af3803f565a317a3cc6276866b8a8e8898c5445ab96b53" --jq .content | base64 --decode > ArtilleryArcade.gba
+          gh api "repos/$GH_REPO/git/blobs/55590baa92e6a7374394a5cc2b817fc2583a7a4c4f078c2dfc69d73f39cc7535" --jq .content | base64 --decode > SwitchbackSunset.mp3
+          sha256sum -c <<'CHECKSUMS'
+          75af5c14b5dba8b93bc70d2c45f84f583df412dd918365f51a5198be5b1a1811  ArtilleryArcade.gba
+          2a9b982eb5e600cc3e963d5576c6a0bbcfe09845c88a9f39b6c13249222c42b7  SwitchbackSunset.mp3
+          CHECKSUMS
+      - name: Publish stable release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$TAG" ArtilleryArcade.gba SwitchbackSunset.mp3 \
+            --target "$TARGET" --latest --title 'Artillery Arcade 1.0.0' --notes-file - <<'NOTES'
+          The first stable release of Artillery Arcade, formerly Ridge Relay. Download **ArtilleryArcade.gba** and open it in a Game Boy Advance emulator.
+
+          - Play solo against the CPU, share a system in pass-and-play, or warm up in Range and Target Practice.
+          - Pick from 35 weapons and play across destructible ridges.
+          - Press **Start**, then **B**, to return to the new main menu mid-match.
+          - **Select** toggles the music independently of weapon effects.
+          - Tanks now show a single barrel that follows your aim.
+
+          All four modes and all 35 weapons passed testing in mGBA 0.10.5. Physical GBA testing is pending.
+          NOTES
