@@ -1,8 +1,8 @@
-"""Original indexed artwork and two-part score for Ridge Relay."""
+"""Original indexed artwork and two-part score for Artillery Arcade."""
 from PIL import Image,ImageDraw,ImageFont
 import math,random,struct
 palette=['080e21','111d37','223752','334969','465779','645773','845c70','a36c70','cc846e','efab79','ffd397','fff0bb','24394b','365062','45657a','547a82','2c4c4a','3e6956','64916a','90b476','bcd485','131d32','253245','39484d','52615b','719076','e8efdc','73e3cd','38acac','e99777','de605c','ffdc74']
-labels=['RIDGE RELAY','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES SOUND','A NEW RIDGE','YOU WIN','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','WEDGE ON IMPACT','THIRTEEN TURNING WARHEADS','THREE WAVES OF WEB STRANDS','TINY HIT BIG SCORE','BUILDS A WALL','BUILDS A V OF DIRT','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','BURSTS NEAR A TANK','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','TWELVE ROUNDS IN A STREAM','CLEARS A HUGE CRATER','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','STRIPS A WIDE AREA','CARVES A MOAT AROUND YOU','DIRT THAT BOUNCES','P2','P2 WINS','BORER','DRILLS ALONG ENTRY ANGLE','A PICK   B RANDOM DRAFT','MOVES','B SAME RIDGE','SHOT COMPLETE','HAND THE SP OVER','PRESS A TO AIM','BURIED','A DIGS OUT','STALE MARKS','AT POWER','RANGE','HIT THE STAKE','NICE HIT','TWO PLAYERS']
+labels=['ARTILLERY ARCADE','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES MUSIC','A NEW RIDGE','YOU WIN','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','WEDGE ON IMPACT','THIRTEEN TURNING WARHEADS','THREE WAVES OF WEB STRANDS','TINY HIT BIG SCORE','BUILDS A WALL','BUILDS A V OF DIRT','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','BURSTS NEAR A TANK','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','TWELVE ROUNDS IN A STREAM','CLEARS A HUGE CRATER','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','STRIPS A WIDE AREA','CARVES A MOAT AROUND YOU','DIRT THAT BOUNCES','P2','P2 WINS','BORER','DRILLS ALONG ENTRY ANGLE','A PICK   B RANDOM DRAFT','MOVES','B SAME RIDGE','SHOT COMPLETE','HAND THE SP OVER','PRESS A TO AIM','BURIED','A DIGS OUT','STALE MARKS','AT POWER','RANGE','HIT THE STAKE','NICE HIT','TWO PLAYERS']
 # Behavior, crater radius, count, guidance, skips, material, color, peak points.
 guns=[
     (0, 10, 1, 0, 0, 0, 220, 40),  # SINGLE SHOT
@@ -103,7 +103,8 @@ field_labels = roles + ['']*(40-len(roles)) + ['OFF RIDGE', 'SHORT', 'LONG', 'ON
     'RIGHT SONG', 'A NEXT LETTER', 'LEFT RIGHT LETTER', 'RANGE CLEAR',
     'RANGE OVER', 'SCORE', 'PRACTICE OVER', 'TRACE THE STAKE', 'SHELL THE STAKE',
     'DRAFT TEN / CPU OPPONENT', 'DRAFT TEN / SHARE THE SP',
-    'MARK THEN HIT FIVE STAKES', 'TRY ANY OF THE 35 GUNS', 'P1 WINS']
+    'MARK THEN HIT FIVE STAKES', 'TRY ANY OF THE 35 GUNS', 'P1 WINS',
+    'B EXIT TO MAIN MENU', 'START PAUSES']
 
 def contact_frame(motif, frame, color):
     im = Image.new('L', (11, 11))
@@ -273,8 +274,6 @@ def extra_art(put, patterns):
         d.rectangle((6,9,20,9), fill=26)
         d.polygon([(10,8),(12,4),(20,4),(22,8)], fill=body)
         d.rectangle((14,5,19,7), fill=glass)
-        d.rectangle((19,5,27,6), fill=26)
-        d.point((26,5), fill=31)
         return im.tobytes()
     tanks=tank_sprite(27,11)+tank_sprite(29,31)
     if len(tanks)!=2*28*16:raise SystemExit('tanks')
@@ -283,27 +282,24 @@ def extra_art(put, patterns):
     d=ImageDraw.Draw(wm)
     d.polygon([(0,32),(16,20),(34,28),(52,14),(74,26),(96,16),(118,27),(138,18),(159,26),(159,39),(0,39)], fill=18)
     d.polygon([(0,34),(22,26),(44,32),(66,22),(90,31),(116,24),(140,33),(159,28),(159,39),(0,39)], fill=20)
-    glyphs={}
-    letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-    for i,ch in enumerate(letters):
-        glyphs[ch]=patterns[i]
-    text='RIDGE RELAY'
-    scale=2
-    x=8
-    for ch in text:
-        if ch==' ':
-            x=x+8
-            continue
-        pat=glyphs[ch]
-        rows=bytes.fromhex(pat)
-        for j,mask in enumerate(rows):
-            bit=0
-            while bit<5:
-                if mask&(16>>bit):
-                    d.rectangle((x+bit*scale,4+j*scale,x+bit*scale+scale-1,4+j*scale+scale-1), fill=31)
-                    d.point((x+bit*scale+1,5+j*scale+1), fill=11)
-                bit=bit+1
-        x=x+6*scale
+    glyphs = dict(zip('ABCDEFGHIJKLMNOPQRSTUVWXYZ', patterns))
+    scale = 2
+    advance = 6 * scale
+    pixels = []
+    for word, y in [('ARTILLERY', 2), ('ARCADE', 19)]:
+        width = len(word) * advance - scale
+        x = (wm.width - width) // 2
+        for ch in word:
+            for row, mask in enumerate(bytes.fromhex(glyphs[ch])):
+                for col in range(5):
+                    if mask & (16 >> col):
+                        pixels.append((x + col * scale, y + row * scale))
+            x += advance
+    for x, y in pixels:
+        d.rectangle((x + 1, y + 1, x + scale, y + scale), fill=1)
+    for x, y in pixels:
+        d.rectangle((x, y, x + scale - 1, y + scale - 1), fill=31)
+        d.point((x, y), fill=11)
     put(0xA0000+5*441+2*28*16, wm.tobytes())
 def assets():
     b=bytearray()
@@ -359,7 +355,7 @@ def assets():
     from pathlib import Path
     from zipfile import ZipFile
     with ZipFile(Path(__file__).with_name('standard-assets.zip')) as archive:
-        art=archive.read('icons')+archive.read('wordmark')
+        art=archive.read('icons')
         original=list(struct.unpack('<224H',archive.read('icon-palette')))
         def rgb555(v):return (v&31,(v>>5)&31,(v>>10)&31)
         mapping=list(range(256))

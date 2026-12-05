@@ -1,5 +1,5 @@
-# Ridge Relay
-A Pocket Tanks-style cartridge for Game Boy Advance. Open `RidgeRelay.gba` in an emulator, or copy it to a GBA flash cartridge.
+# Artillery Arcade
+A Pocket Tanks-style cartridge for Game Boy Advance. Open `ArtilleryArcade.gba` in an emulator, or copy it to a GBA flash cartridge.
 
 The weapons and sampled shots come from the [Phaser remake](https://github.com/Amankumar321/pocket-tanks). The title, tanks, and the five extra gun icons are original. There is no link-cable mode and no online play. Two people share one SP.
 
@@ -14,6 +14,8 @@ From Play:
 | Two Players | You draft ten. The other player gets the ten you left. Pass the SP when the screen says so. They shoot second. |
 | Range | Frozen wind, one stake. Tracer first, then one shell. Hit five stakes, or miss out at eight tries. |
 | Target Practice | All 35 guns, no draft, no CPU. |
+
+Press Start to pause any match, including Range and Target Practice. From pause, Start resumes and B exits to the main menu. Select toggles the music. Weapon sounds play with either music setting.
 
 L/R moves through unspent guns. Hold B and tap Left or Right to spend a move. A buried tank cannot aim: A digs out and that is the turn. The gun stays in the rack.
 
@@ -78,7 +80,7 @@ The sounds below are the launch and contact cues. Each uses its original sample 
 | Borer | Extend the incoming shot through soil | A straight drill cut follows the entry angle | Grind / roll |
 
 ## Art
-Super Star, Earth Mover, Island, Bouncy Dirt, and Borer have their own 21×21 icons. Both tanks are blitted sprites. The title is an original Ridge Relay wordmark, not the commercial logo.
+Super Star, Earth Mover, Island, Bouncy Dirt, and Borer have their own 21×21 icons. Both tanks are blitted sprites. The title is an original Artillery Arcade wordmark, not the commercial logo.
 
 ## Why it is built this way
 The GBA is one 240×160 screen and a digital pad.
@@ -93,7 +95,7 @@ The GBA is one 240×160 screen and a digital pad.
 Still worth doing later, and not in this ROM: a painted portrait pass on the tanks, the deluxe weapon packs, and speaker-level tuning on an original SP. The CPU should keep using the real wind. Teaching it to "guess" badly on purpose makes level 8 feel broken rather than mean.
 
 ## Rebuild
-`standard-assets.zip` holds the indexed standard icons, the old wordmark, the palette, and 18 PCM clips. The build generates the new icons, tanks, wordmark, projectile frames, and launch and impact cues.
+`standard-assets.zip` holds the indexed standard icons, the legacy wordmark, the palette, and 18 PCM clips. The build generates the new icons, tanks, wordmark, projectile frames, and launch and impact cues.
 
 ```sh
 python -m pip install Pillow
@@ -108,8 +110,8 @@ For the emulator regression, install the mGBA development headers and library, t
 
 ```sh
 cc -O2 test_mgba.c -lmgba -o /tmp/ridge-test
-cp RidgeRelay.gba /tmp/RidgeRelay-test.gba
-/tmp/ridge-test /tmp/RidgeRelay-test.gba
+cp ArtilleryArcade.gba /tmp/ArtilleryArcade-test.gba
+/tmp/ridge-test /tmp/ArtilleryArcade-test.gba
 ```
 
 Tested in mGBA 0.10.5. Physical cartridge, SP speaker and human difficulty testing remain outstanding.

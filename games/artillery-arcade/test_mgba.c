@@ -140,6 +140,57 @@ static void range_test(void) {
     press(START); until(TITLE);
     puts("Range, five recorded tracer paths and frozen wind passed.");
 }
+static void quit_match(void) {
+    press(START); until(PAUSE);
+    press(B); until(TITLE);
+    assert(state(45)==0 && state(59)==0);
+    assert(!(core->busRead16(core,0x04000102)&0x80));
+}
+static void early_exits(void) {
+    choose_mode(0); until(LEVEL); press(A); until(SHOP);
+    press(B); press(A); until(AIM);
+    press(A); until(CPU);
+    quit_match();
+
+    choose_mode(1); until(SHOP); press(B); until(AIM);
+    press(A); until(HANDOFF);
+    press(START); until(PAUSE);
+    press(START); until(HANDOFF);
+    assert(state(1)==1);
+    quit_match();
+
+    choose_mode(2); until(AIM);
+    quit_match();
+    puts("Early exits from CPU aim, pass-and-play handoff and Range passed.");
+}
+static void check_sfx(int cue) {
+    assert(state(931)==cue && state(59)>0);
+    assert((core->busRead16(core,0x04000082)&0x0300)==0x0300);
+    assert(core->busRead16(core,0x04000102)&0x80);
+}
+static void practice_audio_and_exit(void) {
+    choose_mode(3); until(AIM);
+    advance(500,DOWN); advance(10,0);
+    assert(state(6)==20);
+    assert(state(28)==1);
+    advance(3,A); until(FLIGHT);
+    check_sfx(0);
+    advance(2,0);
+    advance(2,SELECT); assert(state(28)==0);
+    check_sfx(0);
+    assert(!(core->busRead16(core,0x04000080)&0x3300));
+    until(RESULT);
+    check_sfx(35);
+    quit_match();
+
+    choose_mode(3); until(AIM);
+    assert(state(28)==0);
+    advance(3,A); until(FLIGHT);
+    check_sfx(0);
+    quit_match();
+    press(SELECT); assert(state(28)==1);
+    puts("Target Practice exits and launch and impact cues with music muted passed.");
+}
 static void practice(void) {
     choose_mode(3); until(AIM);
     for (int gun=0; gun<35; ++gun) {
@@ -169,7 +220,8 @@ int main(int argc, char **argv) {
     core->addCoreCallbacks(core,&callbacks);
     core->reset(core);
     advance(120,0); assert(state(0)==TITLE && state(30)>0);
-    solo(); shared(); range_test(); practice();
+    solo(); shared(); range_test();
+    early_exits(); practice_audio_and_exit(); practice();
     core->deinit(core);
     printf("Passed in %u emulator frames.\n",frame);
     return EXIT_SUCCESS;

@@ -59,6 +59,7 @@ L_P2=138
 L_P2WINS=139
 NW=35
 SHOT_COUNT=24
+MUZZLE_REACH=18
 EXART=134938624
 L_HANDOFF=146
 L_PRESSA=147
@@ -124,6 +125,8 @@ L_RANGEAIM=267
 L_RANGEFIRE=268
 L_MODEHINT=269
 L_P1WINS=273
+L_QUIT=274
+L_PAUSEHELP=275
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -286,17 +289,6 @@ def icon(x,y,id):
             if c:px(x+i,y+j,c)
             i=i+1
         j=j+1
-def logo(x,y):
-    base=ART+209838
-    j=0
-    while j<40:
-        i=0
-        row=base+j*160
-        while i<160:
-            c=rb(row+i)
-            if c:px(x+i,y+j,c)
-            i=i+1
-        j=j+1
 # Draft cards 512..531, owners 532..551, ten weapon slots per tank 552..571.
 DECK=512
 OWNERS=532
@@ -354,20 +346,18 @@ def blit(addr,w,h,x,y,flip):
         j=j+1
 def tank(who,angle):
     x=tx(who)
-    y=get(68+who)-15
-    blit(EXART+2205+who*448,28,16,x-14,y,who)
-    c=27
-    step=1
-    if who:
-        c=29
-        step=-1
-    i=0
-    while i<12:
-        bx=x+step*((sine(90-angle)*i+64)>>7)
-        by=y+6-((sine(angle)*i+64)>>7)
-        px(bx,by,26)
-        if (i&1)==0:px(bx+step,by,c)
-        i=i+1
+    y=get(68+who)-9
+    blit(EXART+2205+who*448,28,16,x-14,y-6,who)
+    tip_x=((x<<8)+barrel_dx(who,angle))>>8
+    tip_y=((y<<8)-barrel_rise(angle))>>8
+    # The second stroke shades the edge of the same barrel.
+    edge_x=0
+    edge_y=1
+    if absolute(tip_x-x)<absolute(tip_y-y):
+        edge_x=1-2*who
+        edge_y=0
+    plot_line(x+edge_x,y+edge_y,tip_x+edge_x,tip_y+edge_y,25)
+    plot_line(x,y,tip_x,tip_y,26)
 def music():
     if get(28)==0:return 0
     tick=get(29)
@@ -402,7 +392,6 @@ def stopsfx():
     wh(IO+130,2)
     setv(59,0)
 def sfx(id):
-    if get(28)==0:return 0
     if (id==get(LAST_CUE))&(get(CUE_GATE)>0):return 0
     setv(LAST_CUE,id)
     setv(CUE_GATE,5)
@@ -425,22 +414,22 @@ def sfx_tick():
     if get(CUE_GATE)>0:setv(CUE_GATE,get(CUE_GATE)-1)
     if get(59)<=0:return 0
     setv(59,get(59)-1)
-    if get(59)==0:
-        wh(IO+198,0)
-        wh(IO+258,0)
-        wh(IO+130,2)
+    if get(59)==0:stopsfx()
 def launch_sfx(w):
     sfx(w)
 def hitsfx(w):
     sfx(NW+w)
-def toggle():
+def toggle_music():
     setv(28,1-get(28))
-    if get(28):
-        wh(IO+128,0xff77)
-        wh(IO+130,2)
-    else:
-        wh(IO+128,0x8877)
-        stopsfx()
+    # Route the two PSG music channels independently of Direct Sound A.
+    wh(IO+128,0xcc77+(get(28)*0x3300))
+def return_to_title():
+    stopsfx()
+    setv(CUE_GATE,0)
+    setv(34,0)
+    setv(35,0)
+    setv(45,0)
+    setv(0,0)
 def load_high():
     s=rb(SRAM)
     if s==0xAA:return rb(SRAM+1)+(rb(SRAM+2)<<8)
@@ -576,11 +565,14 @@ def newgame():
     while i<SHOT_COUNT:
         setv(sbase(i)+5,0)
         i=i+1
+def barrel_dx(who,angle):
+    return (1-2*who)*sine(90-angle)*MUZZLE_REACH
+def barrel_rise(angle):
+    return sine(angle)*MUZZLE_REACH
 def launch(who,a,p):
-    sign=1
-    if who:sign=-1
-    setv(11,(tx(who)<<8)+sign*(sine(90-a)*18))
-    setv(12,((get(68+who)-7)<<8)-sine(a)*18)
+    sign=1-2*who
+    setv(11,(tx(who)<<8)+barrel_dx(who,a))
+    setv(12,((get(68+who)-7)<<8)-barrel_rise(a))
     setv(13,sign*((sine(90-a)*p)>>3))
     setv(14,-((sine(a)*p)>>3))
     setv(15,0)
@@ -1582,7 +1574,7 @@ def fire():
         k=k+1
 def step(keys,hit):
     mode=get(0)
-    if hit&4:toggle()
+    if hit&4:toggle_music()
     if mode==0:
         if hit&64:setv(45,0)
         if hit&128:setv(45,1)
@@ -1619,9 +1611,6 @@ def step(keys,hit):
     if mode==10:
         if hit&16:setv(39,1-get(39))
         if hit&8:setv(0,0)
-        return 0
-    if mode==11:
-        if hit&9:setv(0,1)
         return 0
     if mode==7:
         if hit:setv(63,(get(63)+1)&255)
@@ -1673,11 +1662,10 @@ def step(keys,hit):
         return 0
     if mode==5:
         if hit&8:setv(0,get(26))
+        elif hit&2:return_to_title()
         return 0
     if mode==6:
-        if hit&8:
-            setv(45,0)
-            setv(0,0)
+        if hit&8:return_to_title()
         elif hit&2:
             setv(93,1)
             newgame()
@@ -1704,6 +1692,9 @@ def step(keys,hit):
     if hit&8:
         setv(26,mode)
         setv(0,5)
+        return 0
+    if mode==11:
+        if hit&1:setv(0,1)
         return 0
     if (mode==3)|(mode==4):
         if get(74)>0:setv(74,get(74)-1)
@@ -1908,11 +1899,12 @@ def helpmenu():
     rect(0,0,240,160,0)
     label(60,4,L_HOWTO,31,2)
     label(16,32,L_AIMHELP,26,1)
-    label(16,46,L_POWERHELP,26,1)
-    label(16,60,L_GUNHELP,26,1)
-    label(16,74,L_FIREHELP,26,1)
-    label(16,88,L_PLAYHINT,26,1)
-    label(16,102,L_ROUNDS,25,1)
+    label(16,44,L_POWERHELP,26,1)
+    label(16,56,L_GUNHELP,26,1)
+    label(16,68,L_FIREHELP,26,1)
+    label(16,80,L_PLAYHINT,26,1)
+    label(16,92,L_ROUNDS,25,1)
+    label(16,104,L_PAUSEHELP,25,1)
     label(16,118,L_MUSHELP,27,1)
     label(16,132,L_SONG,27,1)
     label(88,132,L_SUNSET+get(39),26,1)
@@ -2218,6 +2210,15 @@ def draw(fresh):
         elif mode==10:helpmenu()
         else:shop()
         return 0
+    if mode==5:
+        dma(LAND,FRAME,9600)
+        panel(20,28,200,104)
+        label(84,36,L_PAUSED,31,2)
+        label(42,58,L_RESUME,26,1)
+        label(42,74,L_QUIT,26,1)
+        label(42,94,L_MUSHELP,25,1)
+        label(42,110,L_MUSOFF-get(28),27,1)
+        return 0
     if mode==11:
         dma(LAND,FRAME,9600)
         rect(0,0,240,22,0)
@@ -2225,7 +2226,8 @@ def draw(fresh):
         who=L_P1
         if get(1):who=L_P2
         label(128,3,who,26,1)
-        if (get(25)&16)==0:label(8,12,L_PRESSA,27,1)
+        label(8,12,L_PRESSA,27,1)
+        label(128,12,L_PAUSEHELP,25,1)
         return 0
     if fresh|(mode!=3)&(mode!=4):
         dma(LAND,FRAME,9600)
@@ -2266,6 +2268,7 @@ def draw(fresh):
                 number(64,49,get(124),26)
             else:label(4,49,L_STALE,25,1)
         else:label(4,49,L_PLAYHINT,27,1)
+        label(164,49,L_PAUSEHELP,25,1)
 
     elif mode==2:label(4,39,L_CPUAIM,29,1)
     elif mode==3:
@@ -2331,13 +2334,7 @@ def draw(fresh):
         if get(35)<15:c=26
         number(get(37),get(38),get(36),c)
         if get(36)>0:glyph(get(37)-6,get(38),43,c,1)
-    if mode==5:
-        panel(20,28,200,104)
-        label(84,36,L_PAUSED,31,2)
-        label(66,58,L_RESUME,26,1)
-        label(57,74,L_MUSHELP,25,1)
-        label(93,92,L_MUSOFF-get(28),27,1)
-    elif mode==6:
+    if mode==6:
         panel(12,30,216,116)
         if get(52)==3:
             msg=L_RANGEOVER
@@ -2392,7 +2389,8 @@ def main():
     dma(ART+192512,0x05000000,128)
     wh(IO+132,128)
     wh(IO+128,0xff77)
-    wh(IO+130,2)
+    stopsfx()
+    setv(CUE_GATE,0)
     wh(IO+32,256)
     wh(IO+34,0)
     wh(IO+36,0)

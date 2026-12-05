@@ -115,7 +115,7 @@ for s in sections:
 entry=next(x[1] for x in symbols if name(strings,x[0])=='main')
 logo=bytes.fromhex('24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010464a4af82731ec58c7e83382e3cebf85f4df94ce4b09c194568ac01372a7fc9f844d73a3ca9a615897a327fc039876231dc7610304ae56bf38840040a70efdff52fe036f9530f197fbc08560d68025a963be03014e38e2f9a234ffbb3e0344780090cb88113a9465c07c6387f03cafd625e48b380aac7221d4f807')
 rom=bytearray(192);struct.pack_into('<I',rom,0,0xea00002e);rom[4:160]=logo
-rom[160:172]=b'RIDGE RELAY ';rom[172:178]=b'RRLY00';rom[178]=0x96;rom[189]=(-sum(rom[160:189])-25)&255
+rom[160:172]=b'ARTILLERYARC';rom[172:178]=b'RRLY00';rom[178]=0x96;rom[189]=(-sum(rom[160:189])-25)&255
 rom.extend(struct.pack('<4I',0xe59fd000,0xea000000+((base+entry-(0x80000c4+8))//4),0x03007e00,0))
 assert len(rom)==208
 rom.extend(code);assert len(rom)<65536
@@ -127,5 +127,5 @@ minimum_cartridge_size = 512 * 1024
 cartridge_size = 1 << (max(len(rom), minimum_cartridge_size) - 1).bit_length()
 rom.extend(b'\xff' * (cartridge_size - len(rom)))
 assert len(rom)<=5*1024*1024
-(root/'RidgeRelay.gba').write_bytes(rom)
+(root/'ArtilleryArcade.gba').write_bytes(rom)
 print('ROM',len(rom),'bytes, code',len(code))
