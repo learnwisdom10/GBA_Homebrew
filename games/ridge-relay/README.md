@@ -14,8 +14,12 @@ Before battle, select your weapons from a randomized shop. AI selects its own se
 - Advanced particle physics (gravity, velocity, bounce, fade) with **weapon-specific colors and counts**
 - **Weapon polish**: colored projectile trails and core colors (Heatseeker bright, Napalm warm, etc.)
 - SRAM high score (persists across power cycles)
-- Two music tracks (toggle with L on title screen)
+- Two music tracks (Right on the main menu swaps tracks; Select turns sound on or off)
 - Clear difficulty levels (Scout / Ranger / Ace) that affect AI accuracy and wind variance
+
+On the main menu, A or Start begins a match. L and R change the CPU level (Scout, Ranger, Ace). Right swaps the music track. Select turns sound on or off. The menu also lists how aiming, power, weapons, scoring, and wind work.
+
+The weapon shop comes next. L and R cycle the guns, and each gun shows a one-line effect. A adds the highlighted gun until four are chosen, then A starts the battle. Your loadout is listed on its own lines so the names do not run together.
 
 | Control | In play |
 | --- | --- |
@@ -24,9 +28,7 @@ Before battle, select your weapons from a randomized shop. AI selects its own se
 | L / R | Previous / next weapon (from your selected set) |
 | A | Fire, or start a rematch from the result screen |
 | Start | Begin, pause, or resume |
-| Select | Toggle the soundtrack while keeping shot effects |
-
-On the title screen: shoulder buttons cycle difficulty. L toggles music track. High score is shown.
+| Select | Toggle sound on or off |
 
 | Weapon | Effect |
 | --- | --- |

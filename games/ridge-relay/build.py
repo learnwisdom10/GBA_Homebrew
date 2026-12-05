@@ -57,7 +57,7 @@ class Function:
                 self.block(s.body);self.emit('br label %'+(test if isinstance(s,ast.While) else end))
                 self.lines.append(other+':');self.block(s.orelse);self.emit('br label %'+end);self.lines.append(end+':')
             else:raise ValueError(ast.dump(s))
-lib=C.CDLL(ctypes.util.find_library('LLVM-19') or ctypes.util.find_library('LLVM-17') or 'libLLVM.so.19.1')
+lib=C.CDLL(ctypes.util.find_library('LLVM-19') or ctypes.util.find_library('LLVM-17') or ctypes.util.find_library('LLVM-15') or 'libLLVM.so.19.1')
 P=C.c_void_p; S=C.c_char_p; I=C.c_int
 def api(name,ret,*types):
     f=getattr(lib,'LLVM'+name);f.restype=ret;f.argtypes=list(types);return f

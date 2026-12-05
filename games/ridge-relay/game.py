@@ -8,6 +8,50 @@ FRAME=33554432
 LAND=33592832
 S=33632000
 SRAM=234881024
+L_RIDGE=0
+L_SOLO=1
+L_HOWTO=2
+L_AIMHELP=3
+L_POWERHELP=4
+L_GUNHELP=5
+L_FIREHELP=6
+L_ROUNDS=7
+L_STARTPLAY=8
+L_LRLEVEL=9
+L_SCOUT=10
+L_CPUAIM=28
+L_FLIGHT=29
+L_POINTS=30
+L_MISS=31
+L_PAUSED=32
+L_RESUME=33
+L_MUSHELP=34
+L_REMATCH=35
+L_RANGEWON=36
+L_CPUWINS=37
+L_DRAW=38
+L_SHOP=39
+L_SHOPHINT1=40
+L_SHOPHINT2=41
+L_SHOPGO=42
+L_LOADOUT=43
+L_OPEN=44
+L_WIND=45
+L_MUSON=46
+L_MUSOFF=47
+L_SUNSET=48
+L_DESC=50
+L_PLAYHINT=58
+L_RND=59
+L_AGAIN=60
+L_YOU=16
+L_CPU=17
+L_ANGLE=18
+L_POWER=19
+L_SHELL=20
+L_RIGHTSONG=13
+L_SOUND=14
+L_BEST=15
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -68,7 +112,7 @@ def glyph(x,y,ch,c,z):
             i=i+1
         j=j+1
 def label(x,y,idx,c,z):
-    p=ART+1792+idx*24
+    p=ART+1792+idx*32
     while rb(p):
         glyph(x,y,rb(p),c,z)
         x=x+6*z
@@ -415,6 +459,8 @@ def step(keys,hit):
                 while i<4:
                     setv(48+i,rand()&7)
                     i=i+1
+                setv(44,0)
+                setv(7,get(40))
                 setv(0,1)
         return 0
     if mode==5:
@@ -433,10 +479,15 @@ def step(keys,hit):
             power=((keys>>6)&1)-((keys>>7)&1)
             setv(5,clamp(get(5)+delta,5,85))
             setv(6,clamp(get(6)+power,20,99))
-        w=get(7)+((hit>>8)&1)-((hit>>9)&1)
-        if w<0:w=3
-        if w>3:w=0
-        setv(7,get(40+w))
+        slot=get(44)
+        if hit&256:slot=slot+1
+        if hit&512:slot=slot-1
+        if slot<0:slot=3
+        if slot>3:slot=0
+        setv(44,slot)
+        picked=get(40+slot)
+        if picked<0:picked=0
+        setv(7,picked)
         if hit&1:fire()
     elif mode==2:
         setv(18,get(18)-1)
@@ -472,46 +523,75 @@ def panel(x,y,w,h):
 def hud():
     rect(0,0,240,14,0)
     rect(0,13,240,1,3)
-    label(4,3,7,27,1)
-    number(26,3,get(3),26)
-    label(77,3,21,25,1)
-    number(112,3,get(2),31)
-    glyph(126,3,47,14,1)
-    glyph(134,3,56,25,1)
-    label(176,3,8,29,1)
-    number(200,3,get(4),26)
+    label(2,3,L_YOU,27,1)
+    number(24,3,get(3),26)
+    label(46,3,L_RND,25,1)
+    number(66,3,get(2),31)
+    glyph(80,3,47,14,1)
+    glyph(88,3,56,25,1)
+    label(100,3,L_CPU,29,1)
+    number(122,3,get(4),26)
     if get(32)!=0:
-        label(140,3,42,25,1)
-        number(170,3,absolute(get(32)),26)
-        if get(32)<0:glyph(165,3,45,26,1)
-        else:glyph(165,3,46,26,1)
-    rect(0,145,240,15,0)
+        label(150,3,L_WIND,25,1)
+        if get(32)<0:glyph(176,3,45,26,1)
+        else:glyph(176,3,43,26,1)
+        number(184,3,absolute(get(32)),26)
+    rect(0,146,240,14,0)
+    rect(0,146,240,1,3)
     who=get(1)
-    label(4,150,11+get(7+3*who),31,1)
-    label(83,150,9,25,1)
-    number(117,150,get(5+3*who),26)
-    label(153,150,10,25,1)
-    number(190,150,get(6+3*who),26)
+    wpn=get(7+3*who)
+    if wpn<0:wpn=0
+    if wpn>7:wpn=0
+    label(2,150,L_SHELL+wpn,31,1)
+    label(76,150,L_ANGLE,25,1)
+    number(110,150,get(5+3*who),26)
+    label(134,150,L_POWER,25,1)
+    number(168,150,get(6+3*who),26)
 def title():
-    panel(12,21,216,63)
-    label(24,30,1,27,1)
-    label(24,45,0,26,2)
-    label(25,67,38,31,1)
-    panel(12,96,216,51)
-    label(24,104,2,26,1)
-    label(24,122,3,25,1)
-    label(135,122,4+get(27),31,1)
-    label(24,135,24,25,1)
-    label(24,155,43,25,1)
-    number(90,155,load_high(),26)
+    label(54,2,L_RIDGE,26,2)
+    panel(4,18,232,138)
+    label(78,24,L_SOLO,27,1)
+    label(16,36,L_HOWTO,31,1)
+    label(16,48,L_AIMHELP,26,1)
+    label(16,58,L_POWERHELP,26,1)
+    label(16,68,L_GUNHELP,26,1)
+    label(16,78,L_FIREHELP,26,1)
+    label(16,88,L_ROUNDS,25,1)
+    rect(16,100,200,1,3)
+    label(16,106,L_STARTPLAY,27,1)
+    label(16,118,L_LRLEVEL,27,1)
+    label(120,118,L_SCOUT+get(27),31,1)
+    label(16,130,L_RIGHTSONG,27,1)
+    label(120,130,L_SUNSET+get(39),31,1)
+    label(16,142,L_SOUND,27,1)
+    label(64,142,L_MUSOFF-get(28),26,1)
+    label(140,142,L_BEST,25,1)
+    number(168,142,load_high(),26)
 def shop():
-    panel(12,21,216,118)
-    label(24,30,40,27,1)
-    label(24,50,11+get(33),31,1)
-    label(24,70,41,25,1)
+    panel(6,6,228,148)
+    label(18,12,L_SHOP,31,1)
+    n=0
     i=0
     while i<4:
-        if get(40+i)>=0:label(24+i*40,90,11+get(40+i),26,1)
+        if get(40+i)>=0:n=n+1
+        i=i+1
+    glyph(176,12,48+n,26,1)
+    glyph(184,12,47,25,1)
+    glyph(192,12,52,25,1)
+    label(18,26,L_SHOPHINT1,26,1)
+    if n==4:label(18,36,L_SHOPGO,27,1)
+    else:label(18,36,L_SHOPHINT2,27,1)
+    w=get(33)
+    label(18,50,L_SHELL+w,31,2)
+    label(18,70,L_DESC+w,27,1)
+    label(18,84,L_LOADOUT,25,1)
+    i=0
+    while i<4:
+        y=98+i*12
+        glyph(18,y,49+i,25,1)
+        slot=get(40+i)
+        if slot<0:label(32,y,L_OPEN,25,1)
+        else:label(32,y,L_SHELL+slot,26,1)
         i=i+1
 def draw_ghost():
     if get(0)!=1:return 0
@@ -536,16 +616,15 @@ def draw_ghost():
     setv(14,ovy)
 def draw(fresh):
     mode=get(0)
+    if (mode==0)|(mode==7):
+        dma(LAND,FRAME,9600)
+        if mode==0:title()
+        else:shop()
+        return 0
     if fresh:
         dma(LAND,FRAME,9600)
     else:
         dma(33633024,FRAME,9600)
-    if mode==0:
-        title()
-        return 0
-    if mode==7:
-        shop()
-        return 0
     if fresh:
         tank(0,get(5))
         tank(1,get(8))
@@ -564,9 +643,12 @@ def draw(fresh):
             px(marker,top,31)
             px(marker-1,top-1,31)
             px(marker+1,top-1,31)
-        label(4,18,29,26,1)
-        label(4,29,30,27,1)
-    elif mode==2:label(4,18,17,29,1)
+        w=get(7)
+        if w<0:w=0
+        if w>7:w=0
+        label(4,17,L_DESC+w,31,1)
+        label(4,28,L_PLAYHINT,27,1)
+    elif mode==2:label(4,17,L_CPUAIM,29,1)
     elif mode==3:
         x=get(11)>>8
         y=get(12)>>8
@@ -605,31 +687,35 @@ def draw(fresh):
                 px(x+(k*a>>1),y+k*b,c)
                 i=i+1
         if get(22)>0:
-            label(4,18,33,26,1)
-            number(49,18,get(22),31)
-        else:label(4,18,36,25,1)
+            label(4,17,L_POINTS,26,1)
+            number(46,17,get(22),31)
+        else:label(4,17,L_MISS,25,1)
     if get(35)>0:
         c=31
         if get(35)<15:c=26
         number(get(37),get(38),get(36),c)
         glyph(get(37)-6,get(38),43,c,1)
     elif mode==5:
-        panel(44,37,152,83)
-        label(61,46,22,31,2)
-        label(61,70,23,26,1)
-        label(61,84,24,25,1)
-        label(61,101,32-get(28),27,1)
+        panel(20,28,200,104)
+        label(84,36,L_PAUSED,31,2)
+        label(66,58,L_RESUME,26,1)
+        label(57,74,L_MUSHELP,25,1)
+        label(93,92,L_MUSOFF-get(28),27,1)
     elif mode==6:
-        panel(23,38,194,84)
-        msg=27
-        if get(3)>get(4):msg=25
-        if get(3)<get(4):msg=26
-        label(38,48,msg,31,2)
-        label(39,73,7,27,1)
-        number(64,73,get(3),26)
-        label(122,73,8,29,1)
-        number(149,73,get(4),26)
-        label(39,99,28,26,1)
+        panel(12,30,216,108)
+        msg=L_DRAW
+        x=66
+        if get(3)>get(4):msg=L_RANGEWON
+        if get(3)<get(4):
+            msg=L_CPUWINS
+            x=72
+        label(x,38,msg,31,2)
+        label(36,68,L_YOU,27,1)
+        number(60,68,get(3),26)
+        label(112,68,L_CPU,29,1)
+        number(136,68,get(4),26)
+        label(90,90,L_REMATCH,26,1)
+        label(90,106,L_AGAIN,25,1)
 def main():
     i=0
     while i<32:
@@ -664,7 +750,7 @@ def main():
         if mode==1:key=key+(get(5)<<6)+(get(6)<<13)+(get(7)<<20)
         if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
         fresh=key!=previous
-        redraw=fresh|(mode==3)|(mode==4)|(mode==7)|(get(34)>0)|(get(35)>0)
+        redraw=fresh|(mode==0)|(mode==3)|(mode==4)|(mode==7)|(get(34)>0)|(get(35)>0)
         if redraw:
             draw(fresh)
             dst=0x0600a000
