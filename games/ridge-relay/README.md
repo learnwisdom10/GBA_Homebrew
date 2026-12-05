@@ -9,8 +9,10 @@ Ported from that repo:
 - Weapon behaviors for spread shots, homing, skipping, burrowing, dirt, walls, splits, and instant mounds
 - Ten shots a side, wind, and a short move before you fire
 - Shop: each player picks four guns, then the CPU or player two picks theirs
+- Sampled weapon sounds from that project: launch, blasts, homing, napalm, dirt, laser, bounce, and splits
+- Blast rings and a short screen shake that follow the size of the hit
 
-Not portable to this cartridge: online rooms, accounts, mouse buttons, and the web sound bank. There is no link-cable play. "NO LINK PLAY" on the mode screen is that limit.
+Not portable to this cartridge: online rooms, accounts, and mouse buttons. There is no link-cable play. "NO LINK PLAY" on the mode screen is that limit. The long background songs from the web build are not included; the two original pulse tracks stay.
 
 Reference: https://classic.blitwise.com/ptanksdepot.html
 
@@ -36,7 +38,7 @@ Each side fires once per volley. The higher score after ten volleys wins. Impact
 | Select | Sound on or off |
 | Right (title or modes) | Swap the music track |
 
-“Switchback Sunset” and a second track are original eight-bar scores for two GBA pulse channels. A noise channel handles shots and impacts.
+“Switchback Sunset” and a second track are original eight-bar scores for two GBA pulse channels. Weapon shots are the Pocket Tanks samples, down to 8192 Hz and played on the direct-sound channel. Select still mutes both.
 
 ## Rebuild
 Run `python3 build.py` from this directory with Python 3, Pillow and an LLVM shared library with ARM support (LLVM 15, 17, or 19). The build compiles the integer-only game.py to ARM7TDMI machine code, includes artwork and note data from assets.py, and writes RidgeRelay.gba.

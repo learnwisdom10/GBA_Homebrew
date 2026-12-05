@@ -230,10 +230,80 @@ def noise(big):
     wh(IO+120,0x8140)
     if big:wh(IO+124,0x8045)
     else:wh(IO+124,0x8023)
+def stopsfx():
+    wh(IO+198,0)
+    wh(IO+258,0)
+    wh(IO+130,2)
+    setv(59,0)
+def sfx(id):
+    if get(28)==0:return 0
+    wh(IO+198,0)
+    rec=ART+57344+(id<<3)
+    off=rw(rec)
+    length=rw(rec+4)
+    if length<=0:return 0
+    ww(IO+188,ART+off)
+    ww(IO+192,67109024)
+    wh(IO+196,0)
+    wh(IO+256,63488)
+    wh(IO+258,0)
+    wh(IO+130,2821)
+    wh(IO+132,128)
+    wh(IO+198,46656)
+    wh(IO+258,128)
+    setv(59,(length>>7)+2)
+def sfx_tick():
+    if get(59)<=0:return 0
+    setv(59,get(59)-1)
+    if get(59)==0:
+        wh(IO+198,0)
+        wh(IO+258,0)
+        wh(IO+130,2)
+def shake():
+    n=get(58)
+    if n<=0:return 0
+    n=n-1
+    setv(58,n)
+    if n==0:
+        ww(IO+40,0)
+        ww(IO+44,0)
+        return 0
+    mag=n
+    if mag>4:mag=4
+    ww(IO+40,(((rand()&7)-3)*mag)<<8)
+    ww(IO+44,(((rand()&7)-3)*mag)<<8)
+def launch_sfx(w):
+    beh=wbyte(w,0)
+    if wbyte(w,3):sfx(7)
+    elif w==6:sfx(14)
+    elif beh==23:sfx(16)
+    elif beh==13:sfx(15)
+    elif beh==20:sfx(5)
+    elif wbyte(w,5):sfx(10)
+    else:sfx(0)
+def hitsfx(w):
+    if get(62):return 0
+    setv(62,1)
+    beh=wbyte(w,0)
+    if beh==8:sfx(13)
+    elif beh==9:sfx(9)
+    elif beh==11:sfx(8)
+    elif beh==12:sfx(6)
+    elif beh==20:sfx(5)
+    elif (beh==24)|(beh==27):sfx(3)
+    elif wbyte(w,5):sfx(10)
+    elif wbyte(w,1)>=18:sfx(4)
+    elif wbyte(w,1)>=14:sfx(3)
+    elif wbyte(w,1)>=11:sfx(2)
+    else:sfx(1)
 def toggle():
     setv(28,1-get(28))
-    if get(28):wh(IO+128,0xff77)
-    else:wh(IO+128,0x8877)
+    if get(28):
+        wh(IO+128,0xff77)
+        wh(IO+130,2)
+    else:
+        wh(IO+128,0x8877)
+        stopsfx()
 def load_high():
     s=rb(SRAM)
     if s==0xAA:return rb(SRAM+1)+(rb(SRAM+2)<<8)
@@ -452,7 +522,15 @@ def boom(x,y):
     pk=0
     if build:pk=2
     if beh==12:pk=3
-    spawn_particles(x,y,7,pk)
+    n=6+(r>>2)
+    if n>12:n=12
+    spawn_particles(x,y,n,pk)
+    if r>get(55):setv(55,r)
+    sk=r>>1
+    if sk>8:sk=8
+    if sk>get(58):setv(58,sk)
+    if r>=16:setv(34,6)
+    hitsfx(w)
 def sbase(i):
     return 80+(i<<3)
 def clear_shots():
@@ -484,6 +562,7 @@ def step_shot(i):
     setv(14,get(b+3))
     setv(15,get(b+4))
     setv(16,get(b+6))
+    before=get(b+6)
     r=advance(get(1),get(54))
     setv(b,get(11))
     setv(b+1,get(12))
@@ -491,8 +570,12 @@ def step_shot(i):
     setv(b+3,get(14))
     setv(b+4,get(15))
     setv(b+6,get(16))
+    if (r==0)&(before==0)&(get(16)==1):
+        beh=wbyte(get(54),0)
+        if (beh==17)|(beh==28):sfx(11)
     return r
 def burst(x,y,n):
+    sfx(12)
     k=0
     while (k<n)&(k<4):
         spawn(x<<8,y<<8,((k*40)-60)<<1,-(30+(k*18)),0,1)
@@ -517,7 +600,6 @@ def shots_left():
         i=i+1
     return n
 def endvolley():
-    noise(1)
     setv(35,36)
     setv(36,get(22))
     setv(37,get(19)-8)
@@ -575,6 +657,8 @@ def fire():
     if w>33:w=0
     setv(54,w)
     setv(22,0)
+    setv(55,0)
+    setv(62,0)
     setv(21,floorat(tx(1-who))-4)
     beh=wbyte(w,0)
     if (beh==24)|(beh==27):
@@ -600,7 +684,7 @@ def fire():
         launch(who,a,p)
         spawn(get(11),get(12),get(13),get(14),0,0)
     setv(0,3)
-    noise(0)
+    launch_sfx(w)
 def step(keys,hit):
     mode=get(0)
     if hit&4:toggle()
@@ -857,6 +941,18 @@ def draw_ghost():
     setv(12,oy)
     setv(13,ovx)
     setv(14,ovy)
+def ring(x,y,rad,c):
+    if rad<1:return 0
+    i=0
+    while i<=90:
+        dx=(sine(i)*rad)>>7
+        dy=(sine(90-i)*rad)>>7
+        px(x+dx,y+dy,c)
+        px(x-dx,y+dy,c)
+        px(x+dx,y-dy,c)
+        px(x-dx,y-dy,c)
+        i=i+10
+    return 0
 def draw(fresh):
     mode=get(0)
     if (mode==0)|(mode==7)|(mode==8):
@@ -906,23 +1002,34 @@ def draw(fresh):
                 dx=get(b+2)
                 dy=get(b+3)
                 px(x-(dx>>8),y-(dy>>8),col)
+                px(x-((dx*3)>>9),y-((dy*3)>>9),col)
                 rect(x-1,y-1,3,3,31)
                 if y<14:px(x,15,31)
             i=i+1
     elif mode==4:
         x=get(19)
         y=get(20)
-        if (get(18)>22)&(x>=0)&(x<240):
-            k=1+((39-get(18))>>1)
+        left=get(18)
+        age=34-left
+        if age<0:age=0
+        rad=2+((age*get(55))>>3)
+        if rad>36:rad=36
+        col=9
+        beh=wbyte(get(54),0)
+        if wbyte(get(54),5):col=22
+        if beh==12:col=29
+        if beh==8:col=26
+        if beh==11:col=31
+        if (get(55)>0)&(x>=0)&(x<240)&(left>4):
+            ring(x,y,rad,col)
+            if rad>6:ring(x,y,rad>>1,31)
+            k=1+(age>>1)
             i=0
-            while i<14:
+            while i<8:
                 a=(i&1)*2-1
                 b=((i>>1)&1)*2-1
-                c=31
-                if (i&3)==0:c=9
-                if (i&3)==1:c=10
-                px(x+k*a,y+(k*b>>1),c)
-                px(x+(k*a>>1),y+k*b,c)
+                px(x+k*a,y+(k*b>>1),31)
+                px(x+(k*a>>1),y+k*b,col)
                 i=i+1
         if get(22)>0:
             label(4,17,L_POINTS,26,1)
@@ -979,6 +1086,12 @@ def main():
     wh(IO+132,128)
     wh(IO+128,0xff77)
     wh(IO+130,2)
+    wh(IO+32,256)
+    wh(IO+34,0)
+    wh(IO+36,0)
+    wh(IO+38,256)
+    ww(IO+40,0)
+    ww(IO+44,0)
     wh(IO+96,0)
     terrain()
     prev=0
@@ -991,6 +1104,8 @@ def main():
         if get(0)==0:rand()
         step(keys,hit)
         music()
+        sfx_tick()
+        shake()
         mode=get(0)
         key=mode+(get(27)<<3)+(get(28)<<5)+(get(39)<<7)
         if mode==1:

@@ -16,8 +16,10 @@ guns=[
 (19,8,5,0,0,0,29,0),(25,14,1,0,0,0,27,0),(26,12,2,0,0,0,31,2),(24,20,1,0,0,1,22,0),
 (27,18,1,0,0,1,17,0),(28,12,1,0,0,1,22,0)]
 def assets():
-    b=bytearray(0x18000)
-    def put(offset,data):b[offset:offset+len(data)]=data
+    b=bytearray()
+    def put(offset,data):
+        if offset+len(data)>len(b):b.extend(b'\x00'*(offset+len(data)-len(b)))
+        b[offset:offset+len(data)]=data
     put(0,b''.join(struct.pack('<H',(int(c[:2],16)>>3)|((int(c[2:4],16)>>3)<<5)|((int(c[4:],16)>>3)<<10)) for c in palette))
     put(0x100,bytes(round(127*math.sin(math.radians(i))) for i in range(91)))
     patterns=['0E11111F111111','1E11111E11111E','0F10101010100F','1E11111111111E','1F10101E10101F','1F10101E101010','0F10101711110F','1111111F111111','0E04040404040E','0702020212120C','11121418141211','1010101010101F','111B1515111111','11191915131311','0E11111111110E','1E11111E101010','0E11111115120D','1E11111E141211','0F10100E01011E','1F040404040404','1111111111110E','111111110A0A04','11111115151B11','11110A040A1111','11110A04040404','1F01020408101F']
@@ -61,4 +63,52 @@ def assets():
     raw=bytes(v for row in guns for v in row)
     if len(raw)!=34*8:raise SystemExit('gun table')
     put(0xB800,raw)
-    return b[:0xE000]
+    # Pocket Tanks weapon samples, 8192 Hz signed 8-bit, played by DMA on FIFO A.
+    import os,wave,subprocess
+    root='/tmp/pocket-tanks/client/public/assets/sounds/others'
+    clips=[
+        ('launch.mp3',0.42),('expshort.wav',0.55),('expmedium.wav',0.72),('explong.wav',0.85),
+        ('exphuge.wav',0.90),('firecracker.wav',0.70),('napalm.wav',0.80),('homingmissile.wav',0.33),
+        ('laser1.wav',0.17),('magicbeans_grow.wav',0.70),('rocks_1.wav',0.48),('rubberbullet.wav',0.31),
+        ('rocket.wav',0.48),('bigpop.wav',0.42),('tick.wav',0.02),('hailstorm.wav',0.60),
+        ('rungun.wav',0.48),('clusterbombs_exp.wav',0.46)]
+    def s16_from(path,seconds):
+        if path.endswith('.mp3'):
+            raw=subprocess.check_output(['ffmpeg','-v','error','-i',path,'-ac','1','-ar','8192','-f','s16le','-acodec','pcm_s16le','pipe:1'])
+            n=min(len(raw)//2,int(seconds*8192))
+            return list(struct.unpack('<'+'h'*n, raw[:n*2]))
+        w=wave.open(path)
+        ch=w.getnchannels(); sw=w.getsampwidth(); rate=w.getframerate()
+        frames=w.readframes(w.getnframes()); w.close()
+        vals=[]
+        step=sw*ch
+        for i in range(0,len(frames)-step+1,step):
+            if sw==1:v=(frames[i]-128)<<8
+            else:v=struct.unpack_from('<h',frames,i)[0]
+            vals.append(v)
+        if not vals:return []
+        out_n=max(1,len(vals)*8192//rate)
+        out_n=min(out_n,int(seconds*8192))
+        picked=[]
+        for i in range(out_n):
+            picked.append(vals[i*rate//8192])
+        return picked
+    blob=bytearray(); entries=[]; cursor=0xE000+len(clips)*8
+    if cursor&3:cursor=(cursor+3)&~3
+    for name,seconds in clips:
+        vals=s16_from(os.path.join(root,name),seconds)
+        peak=max(1,max(abs(v) for v in vals)) if vals else 1
+        pcm=bytearray()
+        for v in vals:
+            s=(v*120)//peak
+            if s>127:s=127
+            if s<-128:s=-128
+            pcm.append(s&255)
+        while len(pcm)&3:pcm.append(0)
+        entries.append((cursor,len(pcm)))
+        blob+=pcm+bytes(2048)
+        cursor+=len(pcm)+2048
+    table=b''.join(struct.pack('<II',off,ln) for off,ln in entries)
+    put(0xE000,table)
+    put(0xE000+len(table),blob)
+    return b[:cursor]
