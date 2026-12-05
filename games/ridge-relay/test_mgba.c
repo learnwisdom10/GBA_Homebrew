@@ -1,78 +1,176 @@
-/* Regression for cartridge autodetection: use mGBA's normal file loader. */
+/* Build with cc -O2 test_mgba.c -lmgba -o test_mgba. Run on a disposable
+ * copy of the ROM so the record-entry test does not touch a player's SRAM. */
 #include <mgba/flags.h>
 #include <mgba/core/core.h>
 #include <mgba/core/interface.h>
 #include <assert.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
+enum Key { A=1, B=2, SELECT=4, START=8, RIGHT=16, DOWN=128, R=256, L=512 };
+enum Mode { TITLE, AIM, CPU, FLIGHT, RESULT, PAUSE, END, SHOP, PLAY, LEVEL,
+            HELP, HANDOFF, INITIALS };
 static struct mCore *core;
 static unsigned frame;
-
-static unsigned state(unsigned slot) {
-    return core->busRead32(core, 33632000 + 4 * slot);
+static int32_t state(unsigned slot) {
+    return (int32_t)core->busRead32(core, 33632000 + 4 * slot);
 }
-
 static void crashed(void *context) {
-    (void) context;
+    (void)context;
     uint32_t pc = 0;
     core->readRegister(core, "pc", &pc);
-    fprintf(stderr, "Crashed on frame %u at PC %08x\n", frame, pc);
+    fprintf(stderr, "Crash on frame %u at PC %08x\n", frame, pc);
     exit(EXIT_FAILURE);
 }
-
 static void advance(unsigned count, unsigned keys) {
     core->setKeys(core, keys);
-    for (unsigned i = 0; i < count; ++i) {
+    while (count--) {
         core->runFrame(core);
         ++frame;
     }
 }
-
-static void press(unsigned key) {
-    advance(5, key);
-    advance(5, 0);
+static void press(unsigned keys) {
+    advance(10, keys);
+    advance(10, 0);
 }
-
-int main(int argc, char **argv) {
-    if (argc != 2) return EXIT_FAILURE;
-    core = mCoreFind(argv[1]);
-    if (!core || !core->init(core)) return EXIT_FAILURE;
-    mCoreInitConfig(core, NULL);
-    static color_t pixels[240 * 160];
-    core->setVideoBuffer(core, pixels, 240);
-    if (!mCoreLoadFile(core, argv[1])) return EXIT_FAILURE;
-    struct mCoreCallbacks callbacks = { .coreCrashed = crashed };
-    core->addCoreCallbacks(core, &callbacks);
-    core->reset(core);
-    advance(90, 0);
-    assert(state(0) == 0 && state(30) > 0); /* Title and music sequencer */
-    press(256);
-    assert(state(27) == 1);
-    press(8);
-    advance(30, 0);
-    assert(state(0) == 1);
-    press(8);
-    assert(state(0) == 5);
-    press(4);
-    assert(state(28) == 0);
-    press(4);
-    press(8);
-    unsigned shots = 0;
-    while (state(0) != 6 && frame < 6000) {
-        if (state(0) == 1) {
-            press(256);
-            press(1);
-            ++shots;
-        } else {
-            advance(1, 0);
-        }
+static void until(enum Mode mode) {
+    unsigned end = frame + 4000;
+    while (state(0) != (int)mode && frame < end) advance(1, 0);
+    if (state(0) != (int)mode) {
+        fprintf(stderr, "Frame %u expected mode %d, got %d (round %d, weapon %d)\n",
+                frame, mode, state(0), state(2), state(54));
+        exit(EXIT_FAILURE);
     }
-    assert(state(0) == 6 && shots == 8);
-    press(1);
-    advance(30, 0);
-    assert(state(0) == 1 && state(2) == 1);
+}
+static void choose_mode(unsigned index) {
+    until(TITLE);
+    press(A);
+    until(PLAY);
+    while (index--) press(DOWN);
+    press(A);
+}
+static uint32_t land_hash(void) {
+    uint32_t h = 2166136261u;
+    for (unsigned i=0; i<38400; i+=4)
+        h = (h ^ core->busRead32(core, 33592832+i)) * 16777619u;
+    return h;
+}
+static void solo(void) {
+    press(DOWN); press(A); until(HELP);
+    press(RIGHT); assert(state(39)==1);
+    press(START); until(TITLE);
+    /* The title remembers the highlighted Help row. */
+    press(64);
+    choose_mode(0);
+    until(LEVEL);
+    press(R); assert(state(27)==1);
+    press(A); until(SHOP);
+    uint32_t land = land_hash();
+    int wind=state(32), pad=state(56);
+    assert(state(68)==114 && state(69)==114 && state(57)==239-pad);
+    unsigned long long dealt=0;
+    for (int i=0; i<20; ++i) {
+        unsigned w=(unsigned)state(512+i);
+        assert(w<35 && !(dealt & (1ULL<<w)));
+        dealt |= 1ULL<<w;
+    }
+    press(A); assert(state(572)==1);
+    press(B); assert(state(572)==10);
+    press(A); until(AIM);
+    press(START); until(PAUSE);
+    press(SELECT); assert(state(28)==0);
+    press(SELECT); assert(state(28)==1);
+    press(START); until(AIM);
+    press(B|RIGHT); assert(state(573)==3 && state(56)==pad+8);
+    for (int round=1; round<=10; ++round) {
+        until(AIM); assert(state(1)==0 && state(2)==round);
+        press(R); press(A);
+        if (round<10) until(AIM);
+    }
+    unsigned timeout=frame+4000;
+    while (state(0)!=INITIALS && state(0)!=END && frame<timeout) advance(1,0);
+    if (state(0)==INITIALS) {
+        int best=state(3)>state(4)?state(3):state(4);
+        assert(state(929)==best);
+        press(RIGHT); press(A); press(A); press(A);
+        assert(core->busRead8(core,0x0e000000)==0xaa);
+        assert(core->busRead8(core,0x0e000003)==1);
+        assert((core->busRead8(core,0x0e000001)
+              +256*core->busRead8(core,0x0e000002))==(unsigned)best);
+    }
+    until(END);
+    press(B); until(SHOP);
+    assert(land_hash()==land && state(32)==wind && state(56)==pad);
+    press(START); until(LEVEL); press(START); until(PLAY);
+    press(START); until(TITLE);
+    puts("Solo draft, ten volleys, pause, move and same-ridge rematch passed.");
+}
+static void shared(void) {
+    choose_mode(1); until(SHOP); press(B); until(AIM);
+    for (int side=0; side<2; ++side) {
+        assert(state(1)==side);
+        press(A); until(HANDOFF); assert(state(1)==1-side);
+        press(A); until(AIM);
+    }
+    for (int turn=2; turn<20; ++turn) {
+        press(A);
+        if (turn<19) { until(HANDOFF); press(A); until(AIM); }
+    }
+    unsigned timeout=frame+4000;
+    while (state(0)!=INITIALS && state(0)!=END && frame<timeout) advance(1,0);
+    if (state(0)==INITIALS) { press(A); press(A); press(A); }
+    until(END); press(START); until(TITLE);
+    puts("Pass-and-play draft, alternating handoffs and ending passed.");
+}
+static void range_test(void) {
+    choose_mode(2); until(AIM);
+    int wind=state(32);
+    for (int attempt=0; attempt<8; ++attempt) {
+        assert(state(7)==6 && state(32)==wind);
+        press(A); until(AIM);
+        assert(state(7)==0 && state(103) && state(694)>0);
+        press(RIGHT|64);
+        press(A);
+        unsigned timeout=frame+3000;
+        while (state(0)!=AIM && state(0)!=END && frame<timeout) advance(1,0);
+        if (state(0)==END) break;
+    }
+    until(END); assert(state(85)==5 || state(86)==8);
+    press(START); until(TITLE);
+    puts("Range, five recorded tracer paths and frozen wind passed.");
+}
+static void practice(void) {
+    choose_mode(3); until(AIM);
+    for (int gun=0; gun<35; ++gun) {
+        int selected=state(7);
+        while (selected!=gun) {
+            press(R);
+            assert(state(7)==(selected+1)%35);
+            selected=state(7);
+        }
+        press(A);
+        assert(state(54)==gun && !state(91));
+        if (state(2)==10 && gun%10==9) {
+            until(END); press(A); until(AIM);
+        } else until(AIM);
+    }
+    puts("All 35 weapons selected and fired through Target Practice.");
+}
+int main(int argc, char **argv) {
+    if (argc!=2) return EXIT_FAILURE;
+    core=mCoreFind(argv[1]);
+    if (!core || !core->init(core)) return EXIT_FAILURE;
+    mCoreInitConfig(core,NULL);
+    static color_t pixels[240*160];
+    core->setVideoBuffer(core,pixels,240);
+    if (!mCoreLoadFile(core,argv[1])) return EXIT_FAILURE;
+    struct mCoreCallbacks callbacks={ .coreCrashed=crashed };
+    core->addCoreCallbacks(core,&callbacks);
+    core->reset(core);
+    advance(120,0); assert(state(0)==TITLE && state(30)>0);
+    solo(); shared(); range_test(); practice();
     core->deinit(core);
-    puts("Cold boot, full match and rematch passed");
+    printf("Passed in %u emulator frames.\n",frame);
     return EXIT_SUCCESS;
 }
