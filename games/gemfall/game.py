@@ -1075,9 +1075,12 @@ def consider_best():
         setv(K_NEW,1)
         save_sram()
 def noise(big):
-    wh(IO+120,0x8140)
-    if big:wh(IO+124,0x8045)
-    else:wh(IO+124,0x8023)
+    if big:
+        wh(IO+120,0x5138)
+        wh(IO+124,0xC065)
+    else:
+        wh(IO+120,0x313C)
+        wh(IO+124,0xC055)
     return 1
 def click():
     wh(IO+120,0x413C)
@@ -1108,16 +1111,18 @@ def sfx_tick():
     setv(K_LOCK,4)
     if per==0:
         setv(K_SFK,0)
+        wh(IO+104,0)
         return 0
     if per==3:
         click()
         setv(K_SFK,0)
+        wh(IO+104,0)
         return 1
     if per<3:
         noise(per-1)
         return 1
     wh(IO+104,env)
-    wh(IO+108,32768+per)
+    wh(IO+108,49152+per)
     return 1
 def toggle_music():
     if get(K_BGM):

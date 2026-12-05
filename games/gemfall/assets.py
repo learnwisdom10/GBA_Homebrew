@@ -288,31 +288,30 @@ def reg(n):
     return round(2048 - 131072 / (440 * 2 ** ((n - 69) / 12.0))) & 0x7FF
 
 
-def env(vol, duty, step, up, length):
-    return length | (duty << 6) | (step << 8) | (up << 11) | (vol << 12)
+def env(vol, duty, step, length):
+    return length | (duty << 6) | (step << 8) | (vol << 12)
 
 
 def sfx_blob():
-    tick = env(15, 2, 1, 1, 10)
-    pop = env(15, 2, 2, 0, 16)
-    soft = env(10, 1, 2, 0, 24)
+    blip = env(10, 2, 1, 44)
+    tap = env(7, 1, 1, 52)
     # period 0 ends, 1 is a small noise, 2 is a big noise, 3 is a quiet click.
     seqs = [
         [(3, 0), (0, 0), (0, 0), (0, 0)],
-        [(72, pop), (76, pop), (79, pop), (84, pop)],
-        [(91, tick), (96, tick), (0, 0), (0, 0)],
-        [(67, pop), (72, pop), (76, soft), (0, 0)],
-        [(2, 0), (48, pop), (1, 0), (0, 0)],
-        [(84, pop), (1, 0), (88, tick), (0, 0)],
-        [(72, pop), (2, 0), (79, pop), (84, pop)],
-        [(2, 0), (60, pop), (2, 0), (72, pop)],
-        [(91, tick), (96, tick), (100, tick), (103, tick)],
-        [(72, pop), (76, pop), (79, pop), (84, pop)],
-        [(72, pop), (79, pop), (84, pop), (91, pop)],
-        [(2, 0), (60, pop), (55, pop), (48, pop)],
-        [(79, soft), (84, soft), (0, 0), (0, 0)],
-        [(1, 0), (1, 0), (1, 0), (67, tick)],
-        [(60, pop), (48, soft), (0, 0), (0, 0)],
+        [(64, blip), (67, blip), (0, 0), (0, 0)],
+        [(62, tap), (0, 0), (0, 0), (0, 0)],
+        [(55, blip), (59, blip), (0, 0), (0, 0)],
+        [(2, 0), (48, tap), (0, 0), (0, 0)],
+        [(62, blip), (1, 0), (0, 0), (0, 0)],
+        [(60, blip), (65, blip), (0, 0), (0, 0)],
+        [(2, 0), (50, blip), (0, 0), (0, 0)],
+        [(64, blip), (67, tap), (0, 0), (0, 0)],
+        [(60, blip), (67, blip), (0, 0), (0, 0)],
+        [(60, blip), (67, blip), (0, 0), (0, 0)],
+        [(2, 0), (45, tap), (0, 0), (0, 0)],
+        [(64, tap), (0, 0), (0, 0), (0, 0)],
+        [(1, 0), (1, 0), (0, 0), (0, 0)],
+        [(50, tap), (0, 0), (0, 0), (0, 0)],
     ]
     raw = bytearray()
     for seq in seqs:
