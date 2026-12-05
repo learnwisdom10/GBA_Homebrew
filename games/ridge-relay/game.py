@@ -1,5 +1,5 @@
 # Fixed-point simulation, native-resolution indexed graphics and PSG music.
-# Memory-efficient: reuses state slots, minimal extra RAM, simple SRAM high scores.
+# Memory-efficient advanced particles: 12 particles with gravity, velocity, fade.
 # Features: Weapon Shop, Wind, Heatseeker, Napalm, score popups, screen flash,
 # aim ghost, particle variety, SRAM high scores, two music tracks, difficulty levels.
 IO=67108864
@@ -7,7 +7,7 @@ ART=134283264
 FRAME=33554432
 LAND=33592832
 S=33632000
-SRAM=234881024  # 0x0E000000
+SRAM=234881024
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -152,7 +152,7 @@ def music():
     if tick==0:
         pos=get(30)
         base=45056
-        if get(39):base=46080  # second track offset
+        if get(39):base=46080
         addr=ART+base+pos*4
         a=rh(addr)
         b=rh(addr+2)
@@ -175,7 +175,6 @@ def toggle():
     if get(28):wh(IO+128,0xff77)
     else:wh(IO+128,0x8877)
 def load_high():
-    # Simple SRAM high score (4 bytes score + 1 byte check)
     s=rb(SRAM)
     if s==0xAA:return rb(SRAM+1)+(rb(SRAM+2)<<8)
     return 0
@@ -183,6 +182,54 @@ def save_high(sc):
     wb(SRAM,0xAA)
     wb(SRAM+1,sc&255)
     wb(SRAM+2,(sc>>8)&255)
+# Particle system: 12 particles starting at slot 60. Each uses 6 slots: x,y,vx,vy,life,color
+def spawn_particles(x,y,n,kind):
+    i=0
+    while i<n:
+        base=60+(i*6)
+        if get(base+4)<=0:
+            setv(base,x<<8)
+            setv(base+1,y<<8)
+            setv(base+2,((rand()&127)-64)<<1)
+            setv(base+3,-((rand()&63)+20)<<1)
+            setv(base+4,30+(rand()&15))
+            c=31
+            if kind==1:c=9
+            if kind==2:c=22
+            if (rand()&3)==0:c=10
+            setv(base+5,c)
+        i=i+1
+def update_particles():
+    i=0
+    while i<12:
+        base=60+(i*6)
+        life=get(base+4)
+        if life>0:
+            vx=get(base+2)
+            vy=get(base+3)
+            setv(base,get(base)+vx)
+            setv(base+1,get(base+1)+vy)
+            setv(base+3,vy+8)  # gravity
+            setv(base+4,life-1)
+            # simple bounce on ground
+            iy=get(base+1)>>8
+            if iy>150:
+                setv(base+3,-(vy>>1))
+                setv(base+1,150<<8)
+        i=i+1
+def draw_particles():
+    i=0
+    while i<12:
+        base=60+(i*6)
+        life=get(base+4)
+        if life>0:
+            ix=get(base)>>8
+            iy=get(base+1)>>8
+            c=get(base+5)
+            if life<10:c=c-1
+            px(ix,iy,c)
+            if (life&1)==0:px(ix+1,iy,c)
+        i=i+1
 def newgame():
     terrain()
     setv(32,(rand()&31)-15)
@@ -208,11 +255,16 @@ def newgame():
     setv(36,0)
     setv(37,0)
     setv(38,0)
-    setv(39,0)  # music track
+    setv(39,0)
     i=0
     while i<8:
         setv(40+i,-1)
         setv(48+i,-1)
+        i=i+1
+    # clear particles
+    i=0
+    while i<12:
+        setv(60+(i*6)+4,0)
         i=i+1
 def launch(who,a,p):
     sign=1
@@ -296,7 +348,11 @@ def resolve(out):
         setv(37,x-8)
         setv(38,y-10)
         if points>=20:setv(34,8)
-        # Check high score
+        # Spawn advanced particles
+        kind=0
+        if w==1:kind=1
+        if w==5:kind=2
+        spawn_particles(x,y,8,kind)
         if get(3)>load_high():save_high(get(3))
     noise(1)
     setv(0,4)
@@ -306,7 +362,7 @@ def cpuplan():
     if w<0:w=0
     setv(10,w)
     target=tx(0)
-    err=28-(get(27)*10)  # difficulty affects error
+    err=28-(get(27)*10)
     target=target+((((rand()&31)-16)*err)>>4)
     best=9999
     a=33+(rand()&7)
@@ -338,7 +394,6 @@ def step(keys,hit):
         if hit&768:setv(27,(get(27)+1)&3)
         if get(27)==3:setv(27,0)
         if hit&9:newgame()
-        # Toggle music track on title
         if hit&16:setv(39,1-get(39))
         return 0
     if mode==7:
@@ -400,6 +455,7 @@ def step(keys,hit):
     if get(35)>0:
         setv(35,get(35)-1)
         setv(38,get(38)-1)
+    update_particles()
     setv(25,get(25)+1)
 def panel(x,y,w,h):
     rect(x,y,w,h,0)
@@ -438,7 +494,6 @@ def title():
     label(24,122,3,25,1)
     label(135,122,4+get(27),31,1)
     label(24,135,24,25,1)
-    # High score
     label(24,155,43,25,1)
     number(90,155,load_high(),26)
 def shop():
@@ -451,12 +506,10 @@ def shop():
         if get(40+i)>=0:label(24+i*40,90,11+get(40+i),26,1)
         i=i+1
 def draw_ghost():
-    # Simple aim ghost: sample a few points of the current trajectory
     if get(0)!=1:return 0
     who=0
     a=get(5)
     p=get(6)
-    # Temporary simulation without side effects
     ox=get(11)
     oy=get(12)
     ovx=get(13)
@@ -494,6 +547,7 @@ def draw(fresh):
         c=31
         if (get(34)&1)==0:c=9
         rect(0,0,240,160,c)
+    draw_particles()
     if mode==1:
         draw_ghost()
         marker=get(24)
