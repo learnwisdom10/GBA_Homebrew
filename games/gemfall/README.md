@@ -1,0 +1,47 @@
+# Gemfall
+
+An original match-3 for the Game Boy Advance. It is not Bejeweled. The rules are written from public descriptions of classic match-3 play (lines of three, cascades, line-of-four and line-of-five specials, L and T specials, timed and relaxed modes, and short trials). No PopCap code, name, or art is included.
+
+Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, and Zen scores, and which quests you have cleared.
+
+## Play
+
+8 by 8 board, seven gem colors. Swap two adjacent gems. Only a swap that makes a line of three or more is kept.
+
+- Four in a line creates a flame. A flame clears a 3 by 3.
+- Five or more creates a nova. A nova clears one color.
+- An L or a T creates a star. A star clears its row and column.
+- Swap two specials to combine them: two flames make a wider blast, two stars a wider cross, two novas clear the board. A nova paired with a flame or a star hits every gem of that flame or star's color.
+- Ice on a matched line cracks instead of breaking. Explosions smash ice. Rocks block swaps. Gold rocks crack into gold.
+- Cascades raise the chain. If the board has no move it shuffles, then plants one if it still must.
+
+## Modes
+
+| Mode | What you do |
+| --- | --- |
+| Classic | Endless levels. The goal starts at 900 and climbs. Score carries over. |
+| Blitz | 60 seconds. The multiplier climbs on cascades and falls if you idle. |
+| Zen | No clock and no move limit. A hint appears after you wait. |
+| Quests | Spark, Rubies, Frost, Wings, Vault, Pyre, Cross, Rush. |
+
+## Controls
+
+| Button | Action |
+| --- | --- |
+| D-pad | Move the cursor. Hold to repeat. |
+| A | Pick up a gem, or swap it with the cursor. Confirm menus. |
+| B | Put a gem back. Leave a menu. |
+| L or R | Hint. |
+| Start | Pause. A resumes, B quits to the title. |
+| Select | Toggle sound. |
+
+## Rebuild
+
+Needs Python 3, Pillow, and LLVM 15 (`libLLVM-15.so.1`).
+
+```sh
+python3 test_logic.py
+python3 build.py
+```
+
+`build.py` compiles `game.py` with LLVM to ARM7TDMI, packs the header, and appends the art from `assets.py`. The code has to stay under 64 KiB. The cartridge is padded to 512 KiB.

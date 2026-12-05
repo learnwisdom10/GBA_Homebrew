@@ -1,0 +1,1868 @@
+# Gemfall: original match-3 for the GBA.
+# Rules follow the public classic / blitz / zen / quest set:
+# flame (line of 4), star (L or T), nova (line of 5), and special combos.
+IO=67108864
+ART=134283264
+FRAME=33554432
+S=33652736
+SRAM=234881024
+GEM=134299648
+LAB=134293504
+MUS=134296576
+TITLEBG=134316032
+PLAYBG=134356992
+OX=8
+OY=28
+K_RNG=1
+K_MODE=2
+K_KIND=3
+K_CX=4
+K_CY=5
+K_SEL=6
+K_SX=7
+K_SY=8
+K_SCORE=9
+K_LEVEL=10
+K_CHAIN=11
+K_MOVES=12
+K_QID=13
+K_PROG=14
+K_GOAL=15
+K_ANIM=16
+K_ANIMT=17
+K_AX=18
+K_AY=19
+K_BX=20
+K_BY=21
+K_MULT=22
+K_TIME=23
+K_BC=24
+K_BB=25
+K_BZ=26
+K_SND=27
+K_MUSP=28
+K_MUST=29
+K_MENU=30
+K_POPV=31
+K_POPX=32
+K_POPY=33
+K_POP=34
+K_SHAKE=35
+K_IDLE=36
+K_HINT=37
+K_H1X=38
+K_H1Y=39
+K_H2X=40
+K_H2Y=41
+K_BASE=42
+K_REASON=43
+K_TICK=44
+K_PHASE=45
+K_CASC=46
+K_PMOVE=47
+K_BSTEP=48
+K_SHUF=49
+K_LOCK=50
+K_QMASK=51
+K_HELP=52
+K_NOMV=53
+K_LVF=54
+K_NEW=55
+K_PREF=56
+K_PX=57
+K_PY=58
+K_LAST=59
+K_REP=60
+K_RDIR=61
+K_SUB=62
+K_B=80
+K_O=160
+K_M=240
+K_F=320
+K_IH=400
+K_IV=480
+K_SP=560
+K_PR=640
+K_EX=720
+L_TITLE=0
+L_CLASSIC=1
+L_BLITZ=2
+L_ZEN=3
+L_QUESTS=4
+L_HOW=5
+L_MATCH3=6
+L_SWAPHELP=7
+L_FLAMERULE=8
+L_FLAMEB=9
+L_NOVARULE=10
+L_NOVAC=11
+L_STARRULE=12
+L_STARC=13
+L_COMBINE=14
+L_BURST=15
+L_WIDE=16
+L_FULL=17
+L_CONTROLS=18
+L_STARTP=19
+L_SELECTS=20
+L_SCORE=21
+L_LEVEL=22
+L_BEST=23
+L_TIME=24
+L_MOVES=25
+L_MULTI=26
+L_CHAIN=27
+L_PAUSED=28
+L_RESUME=29
+L_QUIT=30
+L_YOUWIN=31
+L_TIMEUP=32
+L_NOMOVES=33
+L_GOAL=34
+L_RETRY=35
+L_SNDON=36
+L_SNDOFF=37
+L_SPARK=38
+L_QDESC=46
+L_CLEARED=54
+L_FAILED=55
+L_ESCAPED=56
+L_OUT=57
+L_NEWBEST=58
+L_ONEMIN=59
+L_ENDLESS=60
+L_CLIMB=61
+L_SELECTQ=62
+L_ANEXT=63
+L_APLAY=64
+L_GO=65
+L_BACK=66
+L_HINT=67
+L_SHUFFLE=68
+L_X=69
+L_LV=70
+L_ICE=71
+L_GOLD=72
+L_FREE=73
+L_MADE=74
+L_HOME=75
+L_SPEC=76
+L_TRY=78
+def get(i):
+    return rw(S+(i<<2))
+def setv(i,v):
+    ww(S+(i<<2),v)
+def gi(x,y):
+    return y*8+x
+def cell(x,y):
+    return get(K_B+gi(x,y))
+def setcell(x,y,v):
+    setv(K_B+gi(x,y),v)
+def over(x,y):
+    return get(K_O+gi(x,y))
+def setover(x,y,v):
+    setv(K_O+gi(x,y),v)
+def marked(x,y):
+    return get(K_M+gi(x,y))
+def setmark(x,y,v):
+    setv(K_M+gi(x,y),v)
+def fall(x,y):
+    return get(K_F+gi(x,y))
+def setfall(x,y,v):
+    setv(K_F+gi(x,y),v)
+def divide(n,d):
+    if d<=0:return 0
+    if n<0:return -divide(-n,d)
+    q=0
+    bit=1
+    while d+d<=n:
+        d=d+d
+        bit=bit+bit
+    while bit>0:
+        if n>=d:
+            n=n-d
+            q=q+bit
+        d=d>>1
+        bit=bit>>1
+    return q
+def mod(n,d):
+    if d<=0:return 0
+    if n<0:n=0
+    return n-divide(n,d)*d
+def absolute(x):
+    if x<0:return -x
+    return x
+def rand():
+    x=(get(K_RNG)*1664525+1013904223)&2147483647
+    setv(K_RNG,x)
+    return x>>12
+def dma(src,dst,words):
+    ww(IO+212,src)
+    ww(IO+216,dst)
+    ww(IO+220,2147483648+67108864+words)
+def blocking(x,y):
+    o=over(x,y)
+    if o==4:return 1
+    if o==5:return 1
+    return 0
+def color_only(v):
+    if v==30:return 0
+    if v>=21:
+        if v<=27:return v-20
+        return 0
+    if v>=11:
+        if v<=17:return v-10
+        return 0
+    if v>=1:
+        if v<=7:return v
+    return 0
+def color_of(x,y):
+    if x<0:return 0
+    if y<0:return 0
+    if x>7:return 0
+    if y>7:return 0
+    if blocking(x,y):return 0
+    return color_only(cell(x,y))
+def is_flame(v):
+    if v<11:return 0
+    if v>17:return 0
+    return 1
+def is_star(v):
+    if v<21:return 0
+    if v>27:return 0
+    return 1
+def is_hyper(v):
+    if v==30:return 1
+    return 0
+def is_power(v):
+    if is_hyper(v):return 1
+    if is_flame(v):return 1
+    if is_star(v):return 1
+    return 0
+def can_pick(x,y):
+    if cell(x,y)==0:return 0
+    if blocking(x,y):return 0
+    return 1
+def swap_pair(x1,y1,x2,y2):
+    a=cell(x1,y1)
+    b=cell(x2,y2)
+    setcell(x1,y1,b)
+    setcell(x2,y2,a)
+    a=over(x1,y1)
+    b=over(x2,y2)
+    setover(x1,y1,b)
+    setover(x2,y2,a)
+def adjacent(x1,y1,x2,y2):
+    if absolute(x1-x2)+absolute(y1-y2)==1:return 1
+    return 0
+def runlen(x,y,dx,dy):
+    c=color_of(x,y)
+    if c==0:return 0
+    n=1
+    i=1
+    stop=0
+    while stop==0:
+        xx=x-dx*i
+        yy=y-dy*i
+        if xx<0:stop=1
+        elif yy<0:stop=1
+        elif xx>7:stop=1
+        elif yy>7:stop=1
+        elif color_of(xx,yy)!=c:stop=1
+        else:
+            n=n+1
+            i=i+1
+    i=1
+    stop=0
+    while stop==0:
+        xx=x+dx*i
+        yy=y+dy*i
+        if xx<0:stop=1
+        elif yy<0:stop=1
+        elif xx>7:stop=1
+        elif yy>7:stop=1
+        elif color_of(xx,yy)!=c:stop=1
+        else:
+            n=n+1
+            i=i+1
+    return n
+def line_at(x,y):
+    if runlen(x,y,1,0)>=3:return 1
+    if runlen(x,y,0,1)>=3:return 1
+    return 0
+def legal(x1,y1,x2,y2):
+    if can_pick(x1,y1)==0:return 0
+    if can_pick(x2,y2)==0:return 0
+    a=cell(x1,y1)
+    b=cell(x2,y2)
+    if is_hyper(a):return 1
+    if is_hyper(b):return 1
+    if is_power(a)&is_power(b):return 1
+    swap_pair(x1,y1,x2,y2)
+    m=0
+    if line_at(x1,y1):m=1
+    if line_at(x2,y2):m=1
+    swap_pair(x1,y1,x2,y2)
+    return m
+def has_move():
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if x<7:
+                if legal(x,y,x+1,y):return 1
+            if y<7:
+                if legal(x,y,x,y+1):return 1
+            x=x+1
+        y=y+1
+    return 0
+def find_hint():
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if x<7:
+                if legal(x,y,x+1,y):
+                    setv(K_H1X,x)
+                    setv(K_H1Y,y)
+                    setv(K_H2X,x+1)
+                    setv(K_H2Y,y)
+                    return 1
+            if y<7:
+                if legal(x,y,x,y+1):
+                    setv(K_H1X,x)
+                    setv(K_H1Y,y)
+                    setv(K_H2X,x)
+                    setv(K_H2Y,y+1)
+                    return 1
+            x=x+1
+        y=y+1
+    return 0
+def clear_flags():
+    i=0
+    while i<64:
+        setv(K_M+i,0)
+        setv(K_SP+i,0)
+        setv(K_PR+i,0)
+        setv(K_EX+i,0)
+        setv(K_IH+i,0)
+        setv(K_IV+i,0)
+        i=i+1
+def any_mark():
+    i=0
+    while i<64:
+        if get(K_M+i):return 1
+        i=i+1
+    return 0
+def analyze():
+    clear_flags()
+    found=0
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            c=color_of(x,y)
+            if c!=0:
+                left=0
+                if x>0:
+                    if color_of(x-1,y)==c:left=1
+                if left==0:
+                    n=1
+                    stop=0
+                    while stop==0:
+                        if x+n>=8:stop=1
+                        elif color_of(x+n,y)!=c:stop=1
+                        else:n=n+1
+                    if n>=3:
+                        found=1
+                        k=0
+                        while k<n:
+                            setv(K_IH+gi(x+k,y),n)
+                            setmark(x+k,y,1)
+                            k=k+1
+                up=0
+                if y>0:
+                    if color_of(x,y-1)==c:up=1
+                if up==0:
+                    n=1
+                    stop=0
+                    while stop==0:
+                        if y+n>=8:stop=1
+                        elif color_of(x,y+n)!=c:stop=1
+                        else:n=n+1
+                    if n>=3:
+                        found=1
+                        k=0
+                        while k<n:
+                            setv(K_IV+gi(x,y+k),n)
+                            setmark(x,y+k,1)
+                            k=k+1
+            x=x+1
+        y=y+1
+    return found
+def absorb_ice():
+    changed=0
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if marked(x,y):
+                o=over(x,y)
+                if o==1:
+                    setover(x,y,0)
+                    setmark(x,y,0)
+                    if get(K_QID)==2:setv(K_PROG,get(K_PROG)+1)
+                    changed=1
+                if o==2:
+                    setover(x,y,1)
+                    setmark(x,y,0)
+                    if get(K_QID)==2:setv(K_PROG,get(K_PROG)+1)
+                    changed=1
+            x=x+1
+        y=y+1
+    return changed
+def offer(x,y,val,pri):
+    if marked(x,y)==0:return 0
+    if is_power(cell(x,y)):return 0
+    i=gi(x,y)
+    if get(K_PR+i)>=pri:return 0
+    setv(K_PR+i,pri)
+    setv(K_SP+i,val)
+    return 1
+def offer_run(x,y,n,dire,val,pri):
+    best=-1
+    center=divide(n,2)
+    picked=-1
+    favored=-1
+    k=0
+    while k<n:
+        xx=x
+        yy=y
+        if dire==0:xx=x+k
+        else:yy=y+k
+        if marked(xx,yy):
+            if best<0:best=k
+            if k==center:picked=k
+            if get(K_PREF):
+                if (xx==get(K_PX))&(yy==get(K_PY)):favored=k
+        k=k+1
+    if favored>=0:best=favored
+    elif picked>=0:best=picked
+    if best<0:return 0
+    xx=x
+    yy=y
+    if dire==0:xx=x+best
+    else:yy=y+best
+    return offer(xx,yy,val,pri)
+def run_start_h(x,y,n):
+    if x==0:return 1
+    if get(K_IH+gi(x-1,y))!=n:return 1
+    if color_of(x-1,y)!=color_of(x,y):return 1
+    return 0
+def run_start_v(x,y,n):
+    if y==0:return 1
+    if get(K_IV+gi(x,y-1))!=n:return 1
+    if color_of(x,y-1)!=color_of(x,y):return 1
+    return 0
+def run_has_cross(x,y,n,dire):
+    k=0
+    while k<n:
+        xx=x
+        yy=y
+        if dire==0:xx=x+k
+        else:yy=y+k
+        h=get(K_IH+gi(xx,yy))
+        v=get(K_IV+gi(xx,yy))
+        if (h>=3)&(v>=3):return 1
+        k=k+1
+    return 0
+def place_specials():
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            n=get(K_IH+gi(x,y))
+            if n>=5:
+                if run_start_h(x,y,n):offer_run(x,y,n,0,30,3)
+            if n==4:
+                if run_start_h(x,y,n):
+                    if run_has_cross(x,y,n,0)==0:offer_run(x,y,n,0,10+color_of(x,y),1)
+            n=get(K_IV+gi(x,y))
+            if n>=5:
+                if run_start_v(x,y,n):offer_run(x,y,n,1,30,3)
+            if n==4:
+                if run_start_v(x,y,n):
+                    if run_has_cross(x,y,n,1)==0:offer_run(x,y,n,1,10+color_of(x,y),1)
+            x=x+1
+        y=y+1
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            h=get(K_IH+gi(x,y))
+            v=get(K_IV+gi(x,y))
+            if (h>=3)&(v>=3)&(h<5)&(v<5):offer(x,y,20+color_of(x,y),2)
+            x=x+1
+        y=y+1
+def crack_at(x,y):
+    if x<0:return 0
+    if y<0:return 0
+    if x>7:return 0
+    if y>7:return 0
+    o=over(x,y)
+    if o==4:
+        setover(x,y,0)
+        return 1
+    if o==5:
+        setover(x,y,9)
+        setcell(x,y,7)
+        return 1
+    return 0
+def affect(x,y):
+    if x<0:return 0
+    if y<0:return 0
+    if x>7:return 0
+    if y>7:return 0
+    if blocking(x,y):
+        crack_at(x,y)
+        return 1
+    if cell(x,y)!=0:setmark(x,y,1)
+    return 1
+def blast(cx,cy,r):
+    y=cy-r
+    while y<=cy+r:
+        x=cx-r
+        while x<=cx+r:
+            affect(x,y)
+            x=x+1
+        y=y+1
+def star_cross(x,y):
+    i=0
+    while i<8:
+        affect(x,i)
+        affect(i,y)
+        i=i+1
+def wide(x,y):
+    star_cross(x,y)
+    if x>0:star_cross(x-1,y)
+    if x<7:star_cross(x+1,y)
+    if y>0:star_cross(x,y-1)
+    if y<7:star_cross(x,y+1)
+def mark_color(c):
+    if c==0:return 0
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if color_of(x,y)==c:setmark(x,y,1)
+            x=x+1
+        y=y+1
+    return 1
+def arm_hyper_flame(c):
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if color_of(x,y)==c:blast(x,y,1)
+            x=x+1
+        y=y+1
+def arm_hyper_star(c):
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if color_of(x,y)==c:star_cross(x,y)
+            x=x+1
+        y=y+1
+def mark_all():
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if blocking(x,y):crack_at(x,y)
+            elif cell(x,y)!=0:setmark(x,y,1)
+            x=x+1
+        y=y+1
+def hyper_on(v):
+    if is_flame(v):arm_hyper_flame(color_only(v))
+    elif is_star(v):arm_hyper_star(color_only(v))
+    else:mark_color(color_only(v))
+def crack_neighbors():
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if marked(x,y):
+                crack_at(x-1,y)
+                crack_at(x+1,y)
+                crack_at(x,y-1)
+                crack_at(x,y+1)
+            x=x+1
+        y=y+1
+def expand():
+    guard=0
+    changed=1
+    while (changed==1)&(guard<24):
+        changed=0
+        guard=guard+1
+        y=0
+        while y<8:
+            x=0
+            while x<8:
+                i=gi(x,y)
+                if marked(x,y)&(get(K_EX+i)==0):
+                    v=cell(x,y)
+                    if is_flame(v):
+                        setv(K_EX+i,1)
+                        blast(x,y,1)
+                        changed=1
+                    elif is_star(v):
+                        setv(K_EX+i,1)
+                        star_cross(x,y)
+                        changed=1
+                x=x+1
+            y=y+1
+def arm_matches():
+    if analyze()==0:return 0
+    ice=absorb_ice()
+    place_specials()
+    expand()
+    crack_neighbors()
+    if any_mark():return 1
+    if ice:return 2
+    return 0
+def arm_combo(x1,y1,x2,y2):
+    clear_flags()
+    a=cell(x1,y1)
+    b=cell(x2,y2)
+    if is_hyper(a)&is_hyper(b):mark_all()
+    elif is_hyper(a):
+        hyper_on(b)
+        setmark(x1,y1,1)
+    elif is_hyper(b):
+        hyper_on(a)
+        setmark(x2,y2,1)
+    elif is_flame(a)&is_flame(b):
+        blast(x1,y1,2)
+        blast(x2,y2,2)
+    elif is_star(a)&is_star(b):
+        wide(x1,y1)
+        wide(x2,y2)
+    else:
+        star_cross(x1,y1)
+        star_cross(x2,y2)
+        blast(x1,y1,1)
+        blast(x2,y2,1)
+    expand()
+    crack_neighbors()
+def creation_bonus():
+    bonus=0
+    flames=0
+    stars=0
+    hypers=0
+    i=0
+    while i<64:
+        v=get(K_SP+i)
+        if (v>=11)&(v<=17):
+            flames=flames+1
+            bonus=bonus+50
+        if (v>=21)&(v<=27):
+            stars=stars+1
+            bonus=bonus+120
+        if v==30:
+            hypers=hypers+1
+            bonus=bonus+250
+        i=i+1
+    if get(K_QID)==5:setv(K_PROG,get(K_PROG)+flames)
+    if get(K_QID)==6:setv(K_PROG,get(K_PROG)+stars)
+    return bonus
+def add_score(p):
+    if p<0:p=0
+    s=get(K_SCORE)+p
+    if s>999999:s=999999
+    setv(K_SCORE,s)
+def tally(extra):
+    n=0
+    px=80
+    py=64
+    seen=0
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if marked(x,y):
+                n=n+1
+                v=cell(x,y)
+                o=over(x,y)
+                if seen==0:
+                    px=OX+x*16
+                    py=OY+y*16-6
+                    seen=1
+                if get(K_QID)==1:
+                    if color_only(v)==1:setv(K_PROG,get(K_PROG)+1)
+                if get(K_QID)==2:
+                    if o==1:setv(K_PROG,get(K_PROG)+1)
+                    if o==2:setv(K_PROG,get(K_PROG)+2)
+                if get(K_QID)==3:
+                    if o==3:setv(K_PROG,get(K_PROG)+1)
+                if get(K_QID)==4:
+                    if o==9:setv(K_PROG,get(K_PROG)+1)
+            x=x+1
+        y=y+1
+    bonus=creation_bonus()
+    mult=get(K_CHAIN)
+    if mult<1:mult=1
+    if get(K_KIND)==1:
+        extra_m=get(K_MULT)
+        if extra_m<1:extra_m=1
+        mult=mult*extra_m
+    if mult>40:mult=40
+    pts=n*10*mult+bonus+extra
+    add_score(pts)
+    setv(K_LAST,pts)
+    setv(K_POPV,pts)
+    setv(K_POP,46)
+    setv(K_POPX,px)
+    setv(K_POPY,py)
+def consume_move():
+    m=get(K_MOVES)
+    if m>0:setv(K_MOVES,m-1)
+def start_clear():
+    if any_mark()==0:
+        setv(K_PHASE,1)
+        return 0
+    setv(K_ANIM,3)
+    setv(K_ANIMT,0)
+    if get(K_LAST)>=240:setv(K_SHAKE,8)
+    if get(K_LAST)>=140:noise(1)
+    else:noise(0)
+    return 1
+def commit_clear():
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            if marked(x,y):
+                setcell(x,y,get(K_SP+gi(x,y)))
+                setover(x,y,0)
+            x=x+1
+        y=y+1
+    clear_flags()
+def gravity():
+    anyf=0
+    x=0
+    while x<8:
+        y=0
+        while y<8:
+            setfall(x,y,0)
+            y=y+1
+        y=7
+        while y>0:
+            if (cell(x,y)==0)&(blocking(x,y)==0):
+                k=y-1
+                found=-1
+                stop=0
+                while (k>=0)&(stop==0):
+                    if blocking(x,k):stop=1
+                    elif cell(x,k)!=0:
+                        found=k
+                        stop=1
+                    else:k=k-1
+                if found>=0:
+                    setcell(x,y,cell(x,found))
+                    setover(x,y,over(x,found))
+                    setcell(x,found,0)
+                    setover(x,found,0)
+                    setfall(x,y,(y-found)*16)
+                    anyf=1
+            y=y-1
+        n=0
+        y=0
+        stop=0
+        while (y<8)&(stop==0):
+            if blocking(x,y):stop=1
+            elif cell(x,y)!=0:stop=1
+            else:
+                n=n+1
+                y=y+1
+        i=0
+        while i<n:
+            setcell(x,i,1+mod(rand(),7))
+            setover(x,i,0)
+            setfall(x,i,n*16)
+            anyf=1
+            i=i+1
+        x=x+1
+    return anyf
+def pick_initial(x,y):
+    t=0
+    c=1
+    while t<16:
+        c=1+mod(rand(),7)
+        bad=0
+        if x>=2:
+            if (cell(x-1,y)==c)&(cell(x-2,y)==c):bad=1
+        if y>=2:
+            if (cell(x,y-1)==c)&(cell(x,y-2)==c):bad=1
+        if bad==0:return c
+        t=t+1
+    return c
+def shuffle_colors():
+    i=0
+    while i<80:
+        x1=mod(rand(),8)
+        y1=mod(rand(),8)
+        x2=mod(rand(),8)
+        y2=mod(rand(),8)
+        if can_pick(x1,y1)&can_pick(x2,y2):
+            if (over(x1,y1)==0)&(over(x2,y2)==0):
+                a=cell(x1,y1)
+                setcell(x1,y1,cell(x2,y2))
+                setcell(x2,y2,a)
+        i=i+1
+def region_ok(x,y):
+    if x>5:return 0
+    if y>6:return 0
+    yy=y
+    while yy<y+2:
+        xx=x
+        while xx<x+3:
+            if can_pick(xx,yy)==0:return 0
+            if over(xx,yy)!=0:return 0
+            xx=xx+1
+        yy=yy+1
+    if x>0:
+        if cell(x-1,y)==1:return 0
+    return 1
+def plant_move():
+    y=0
+    while y<7:
+        x=0
+        while x<6:
+            if region_ok(x,y):
+                setcell(x,y,1)
+                setcell(x+1,y,1)
+                setcell(x+2,y,2)
+                setcell(x,y+1,3)
+                setcell(x+1,y+1,4)
+                setcell(x+2,y+1,1)
+                if analyze()==0:
+                    clear_flags()
+                    return 1
+                setcell(x,y,pick_initial(x,y))
+                setcell(x+1,y,pick_initial(x+1,y))
+                setcell(x+2,y,pick_initial(x+2,y))
+                setcell(x,y+1,pick_initial(x,y+1))
+                setcell(x+1,y+1,pick_initial(x+1,y+1))
+                setcell(x+2,y+1,pick_initial(x+2,y+1))
+                clear_flags()
+            x=x+1
+        y=y+1
+    return 0
+def scrub():
+    t=0
+    while t<8:
+        if analyze()==0:
+            clear_flags()
+            return 0
+        y=0
+        while y<8:
+            x=0
+            while x<8:
+                if marked(x,y):setcell(x,y,pick_initial(x,y))
+                x=x+1
+            y=y+1
+        clear_flags()
+        t=t+1
+    clear_flags()
+    return 1
+def stabilize():
+    scrub()
+    t=0
+    while t<8:
+        if has_move():t=99
+        else:
+            shuffle_colors()
+            scrub()
+            t=t+1
+    if has_move()==0:plant_move()
+    scrub()
+def fill_board():
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            setcell(x,y,0)
+            setover(x,y,0)
+            setfall(x,y,0)
+            x=x+1
+        y=y+1
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            setcell(x,y,pick_initial(x,y))
+            x=x+1
+        y=y+1
+    stabilize()
+def count_ice():
+    n=0
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            o=over(x,y)
+            if o==1:n=n+1
+            if o==2:n=n+2
+            x=x+1
+        y=y+1
+    return n
+def setup_quest(q):
+    setv(K_QID,q)
+    setv(K_PROG,0)
+    setv(K_MOVES,-1)
+    setv(K_TIME,-1)
+    if q==0:
+        setv(K_GOAL,1000)
+        setv(K_MOVES,22)
+    if q==1:
+        setv(K_GOAL,18)
+        setv(K_MOVES,26)
+    if q==2:
+        n=0
+        while n<14:
+            x=mod(rand(),8)
+            y=mod(rand(),8)
+            if over(x,y)==0:
+                if n<5:setover(x,y,2)
+                else:setover(x,y,1)
+                n=n+1
+        setv(K_GOAL,count_ice())
+        setv(K_MOVES,24)
+    if q==3:
+        n=0
+        y=5
+        while y<8:
+            x=0
+            while x<8:
+                if (n<5)&(((x+y)&1)==0):
+                    setover(x,y,3)
+                    n=n+1
+                x=x+1
+            y=y+1
+        setv(K_GOAL,5)
+    if q==4:
+        y=5
+        while y<8:
+            x=0
+            while x<8:
+                setover(x,y,4)
+                x=x+1
+            y=y+1
+        n=0
+        while n<8:
+            x=mod(rand(),8)
+            y=5+mod(rand(),3)
+            if over(x,y)==4:
+                setover(x,y,5)
+                n=n+1
+        setv(K_GOAL,5)
+        setv(K_MOVES,28)
+    if q==5:
+        setv(K_GOAL,2)
+        setv(K_MOVES,24)
+    if q==6:
+        setv(K_GOAL,1)
+        setv(K_MOVES,30)
+    if q==7:
+        setv(K_GOAL,1200)
+        setv(K_TIME,45)
+    if has_move()==0:plant_move()
+def retarget():
+    setv(K_GOAL,400+get(K_LEVEL)*500)
+def quest_met():
+    q=get(K_QID)
+    if q<0:return 0
+    if q==0:
+        if get(K_SCORE)>=get(K_GOAL):return 1
+        return 0
+    if q==7:
+        if get(K_SCORE)>=get(K_GOAL):return 1
+        return 0
+    if get(K_PROG)>=get(K_GOAL):return 1
+    return 0
+def timed():
+    if get(K_KIND)==1:return 1
+    if (get(K_KIND)==3)&(get(K_QID)==7):return 1
+    return 0
+def read32(o):
+    b0=rb(SRAM+o)
+    b1=rb(SRAM+o+1)
+    b2=rb(SRAM+o+2)
+    b3=rb(SRAM+o+3)
+    return b0+(b1<<8)+(b2<<16)+(b3<<24)
+def write32(o,v):
+    if v<0:v=0
+    wb(SRAM+o,v&255)
+    wb(SRAM+o+1,(v>>8)&255)
+    wb(SRAM+o+2,(v>>16)&255)
+    wb(SRAM+o+3,(v>>24)&255)
+def save_sram():
+    wb(SRAM,165)
+    wb(SRAM+1,1)
+    write32(2,get(K_BC))
+    write32(6,get(K_BB))
+    write32(10,get(K_BZ))
+    write32(14,get(K_QMASK))
+def load_sram():
+    if rb(SRAM)!=165:return 0
+    if rb(SRAM+1)!=1:return 0
+    setv(K_BC,read32(2))
+    setv(K_BB,read32(6))
+    setv(K_BZ,read32(10))
+    setv(K_QMASK,read32(14))
+    return 1
+def consider_best():
+    k=get(K_KIND)
+    s=get(K_SCORE)
+    ch=0
+    if k==0:
+        if s>get(K_BC):
+            setv(K_BC,s)
+            ch=1
+    if k==1:
+        if s>get(K_BB):
+            setv(K_BB,s)
+            ch=1
+    if k==2:
+        if s>get(K_BZ):
+            setv(K_BZ,s)
+            ch=1
+    if ch:
+        setv(K_NEW,1)
+        save_sram()
+def noise(big):
+    if get(K_SND)==0:return 0
+    wh(IO+120,0x8140)
+    if big:wh(IO+124,0x8045)
+    else:wh(IO+124,0x8023)
+    return 1
+def tone(freq):
+    if get(K_SND)==0:return 0
+    wh(IO+104,61834)
+    wh(IO+108,32768+freq)
+    setv(K_LOCK,10)
+    return 1
+def toggle_sound():
+    if get(K_SND):
+        setv(K_SND,0)
+        wh(IO+128,0)
+    else:
+        setv(K_SND,1)
+        wh(IO+128,0xFF77)
+        wh(IO+132,128)
+def end_game(reason):
+    setv(K_REASON,reason)
+    setv(K_MODE,5)
+    setv(K_ANIM,0)
+    setv(K_PHASE,0)
+    consider_best()
+    if (reason==1)&(get(K_KIND)==3):
+        q=get(K_QID)
+        setv(K_QMASK,get(K_QMASK)|(1<<q))
+        save_sram()
+    if reason==1:tone(1400)
+    else:noise(1)
+def level_check():
+    guard=0
+    while (guard<6)&(get(K_SCORE)-get(K_BASE)>=get(K_GOAL)):
+        setv(K_BASE,get(K_SCORE))
+        setv(K_LEVEL,get(K_LEVEL)+1)
+        retarget()
+        setv(K_LVF,50)
+        tone(1000)
+        guard=guard+1
+def settle():
+    if get(K_MODE)!=3:return 0
+    if get(K_KIND)==3:
+        if quest_met():
+            end_game(1)
+            return 0
+    if timed():
+        if get(K_TIME)==0:
+            end_game(3)
+            return 0
+    if get(K_KIND)==3:
+        if get(K_MOVES)==0:
+            end_game(2)
+            return 0
+    if get(K_KIND)==0:level_check()
+    if has_move()==0:
+        if get(K_SHUF)<2:
+            setv(K_SHUF,get(K_SHUF)+1)
+            setv(K_ANIM,5)
+            setv(K_ANIMT,0)
+            setv(K_NOMV,36)
+            return 1
+        plant_move()
+        setv(K_SHUF,0)
+        setv(K_BSTEP,1)
+        setv(K_PMOVE,0)
+        setv(K_PREF,0)
+        return 2
+    setv(K_SHUF,0)
+    find_hint()
+    setv(K_IDLE,0)
+    consider_best()
+    return 0
+def phase_check():
+    if get(K_MODE)!=3:return 0
+    if get(K_CASC)==1:setv(K_PREF,0)
+    r=arm_matches()
+    if r==1:
+        if get(K_CASC)==0:setv(K_CHAIN,1)
+        else:
+            c=get(K_CHAIN)+1
+            if c>20:c=20
+            setv(K_CHAIN,c)
+            if get(K_KIND)==1:
+                m=get(K_MULT)+1
+                if m>10:m=10
+                setv(K_MULT,m)
+        setv(K_CASC,1)
+        if get(K_PMOVE)==1:
+            consume_move()
+            setv(K_PMOVE,0)
+        tally(0)
+        start_clear()
+        return 1
+    if get(K_PMOVE)==1:
+        consume_move()
+        setv(K_PMOVE,0)
+    if (get(K_BSTEP)==0)&(get(K_QID)==3):
+        e=step_butterflies()
+        setv(K_BSTEP,1)
+        setv(K_CASC,1)
+        if e==2:
+            end_game(4)
+            return 0
+        setv(K_PHASE,1)
+        return 1
+    setv(K_BSTEP,0)
+    setv(K_CASC,0)
+    code=settle()
+    if code==2:setv(K_PHASE,1)
+    else:setv(K_PHASE,0)
+    return 0
+def step_butterflies():
+    x=0
+    while x<8:
+        if over(x,0)==3:return 2
+        x=x+1
+    y=1
+    while y<8:
+        x=0
+        while x<8:
+            if over(x,y)==3:
+                if can_pick(x,y-1):
+                    if over(x,y-1)!=3:swap_pair(x,y,x,y-1)
+            x=x+1
+        y=y+1
+    return 1
+def after_swap():
+    a=cell(get(K_AX),get(K_AY))
+    b=cell(get(K_BX),get(K_BY))
+    power=0
+    if is_hyper(a):power=1
+    if is_hyper(b):power=1
+    if is_power(a)&is_power(b):power=1
+    if power:
+        arm_combo(get(K_AX),get(K_AY),get(K_BX),get(K_BY))
+        setv(K_CHAIN,1)
+        setv(K_CASC,1)
+        if get(K_PMOVE)==1:
+            consume_move()
+            setv(K_PMOVE,0)
+        tally(300)
+        start_clear()
+        return 1
+    setv(K_PHASE,1)
+    return 0
+def tick_fall():
+    moving=0
+    y=0
+    while y<8:
+        x=0
+        while x<8:
+            f=fall(x,y)
+            if f>0:
+                f=f-4
+                if f<0:f=0
+                setfall(x,y,f)
+                if f>0:moving=1
+            x=x+1
+        y=y+1
+    if moving==0:
+        setv(K_ANIM,0)
+        setv(K_PHASE,1)
+def anim_done():
+    a=get(K_ANIM)
+    setv(K_ANIM,0)
+    setv(K_ANIMT,0)
+    if a==1:after_swap()
+    elif a==3:
+        commit_clear()
+        if gravity():setv(K_ANIM,4)
+        else:setv(K_PHASE,1)
+    elif a==5:
+        shuffle_colors()
+        setv(K_BSTEP,1)
+        setv(K_PMOVE,0)
+        setv(K_CASC,0)
+        setv(K_PREF,0)
+        setv(K_PHASE,1)
+def tick_anim():
+    if get(K_ANIM)==4:
+        tick_fall()
+        return 0
+    t=get(K_ANIMT)+1
+    limit=8
+    if get(K_ANIM)==3:limit=8
+    if get(K_ANIM)==5:limit=10
+    if get(K_ANIM)==2:limit=8
+    if t>=limit:anim_done()
+    else:setv(K_ANIMT,t)
+    return 1
+def begin_swap(x1,y1,x2,y2):
+    setv(K_AX,x1)
+    setv(K_AY,y1)
+    setv(K_BX,x2)
+    setv(K_BY,y2)
+    setv(K_SEL,0)
+    if legal(x1,y1,x2,y2)==0:
+        setv(K_ANIM,2)
+        setv(K_ANIMT,0)
+        noise(0)
+        return 0
+    swap_pair(x1,y1,x2,y2)
+    setv(K_PX,x2)
+    setv(K_PY,y2)
+    setv(K_PREF,1)
+    setv(K_ANIM,1)
+    setv(K_ANIMT,0)
+    setv(K_PMOVE,1)
+    setv(K_CASC,0)
+    setv(K_BSTEP,0)
+    setv(K_CHAIN,1)
+    tone(700)
+    return 1
+def press_a():
+    x=get(K_CX)
+    y=get(K_CY)
+    if get(K_SEL)==0:
+        if can_pick(x,y):
+            setv(K_SEL,1)
+            setv(K_SX,x)
+            setv(K_SY,y)
+            tone(500)
+        return 0
+    if (x==get(K_SX))&(y==get(K_SY)):
+        setv(K_SEL,0)
+        return 0
+    if adjacent(x,y,get(K_SX),get(K_SY))==0:
+        if can_pick(x,y):
+            setv(K_SX,x)
+            setv(K_SY,y)
+        return 0
+    begin_swap(get(K_SX),get(K_SY),x,y)
+    return 1
+def steer(keys):
+    d=0
+    if keys&32:d=1
+    elif keys&16:d=2
+    elif keys&64:d=3
+    elif keys&128:d=4
+    if d==0:
+        setv(K_REP,0)
+        setv(K_RDIR,0)
+        return 0
+    if d!=get(K_RDIR):
+        setv(K_RDIR,d)
+        setv(K_REP,0)
+    r=get(K_REP)
+    go=0
+    if r==0:go=1
+    if r>=16:
+        if mod(r,4)==0:go=1
+    setv(K_REP,r+1)
+    if go==0:return 0
+    x=get(K_CX)
+    y=get(K_CY)
+    if d==1:x=x-1
+    if d==2:x=x+1
+    if d==3:y=y-1
+    if d==4:y=y+1
+    if x<0:x=0
+    if x>7:x=7
+    if y<0:y=0
+    if y>7:y=7
+    setv(K_CX,x)
+    setv(K_CY,y)
+    return 1
+def hud_tick():
+    if get(K_POP)>0:setv(K_POP,get(K_POP)-1)
+    if get(K_SHAKE)>0:setv(K_SHAKE,get(K_SHAKE)-1)
+    if get(K_HINT)>0:setv(K_HINT,get(K_HINT)-1)
+    if get(K_LVF)>0:setv(K_LVF,get(K_LVF)-1)
+    if get(K_NOMV)>0:setv(K_NOMV,get(K_NOMV)-1)
+    setv(K_TICK,get(K_TICK)+1)
+    if (get(K_ANIM)==0)&(get(K_PHASE)==0):
+        setv(K_IDLE,get(K_IDLE)+1)
+        if get(K_KIND)==1:
+            if get(K_IDLE)>100:
+                if get(K_MULT)>1:setv(K_MULT,get(K_MULT)-1)
+                setv(K_IDLE,40)
+def clock_tick():
+    if timed()==0:return 0
+    if get(K_TIME)<=0:return 0
+    s=get(K_SUB)+1
+    if s>=60:
+        s=0
+        setv(K_TIME,get(K_TIME)-1)
+    setv(K_SUB,s)
+    return 1
+def update_play(keys,hit):
+    clock_tick()
+    if get(K_ANIM)!=0:
+        tick_anim()
+        hud_tick()
+        return 0
+    if get(K_PHASE)==1:
+        phase_check()
+        hud_tick()
+        return 0
+    if timed():
+        if get(K_TIME)==0:
+            end_game(3)
+            hud_tick()
+            return 0
+    if hit&8:
+        setv(K_MODE,4)
+        return 0
+    if hit&4:toggle_sound()
+    if (hit&512)|(hit&256):
+        find_hint()
+        setv(K_HINT,200)
+    steer(keys)
+    if hit&2:setv(K_SEL,0)
+    if hit&1:press_a()
+    hud_tick()
+    return 1
+def update_title(keys,hit):
+    if hit&64:
+        m=get(K_MENU)-1
+        if m<0:m=4
+        setv(K_MENU,m)
+        tone(480)
+    elif hit&128:
+        m=get(K_MENU)+1
+        if m>4:m=0
+        setv(K_MENU,m)
+        tone(480)
+    if (hit&1)|(hit&8):
+        m=get(K_MENU)
+        if m==0:start_run(0,-1)
+        if m==1:start_run(1,-1)
+        if m==2:start_run(2,-1)
+        if m==3:
+            setv(K_MODE,2)
+            setv(K_MENU,0)
+        if m==4:
+            setv(K_MODE,1)
+            setv(K_HELP,0)
+    if hit&4:toggle_sound()
+def update_help(keys,hit):
+    if hit&1:
+        if get(K_HELP)==0:setv(K_HELP,1)
+        else:setv(K_MODE,0)
+    if hit&2:setv(K_MODE,0)
+    if hit&8:setv(K_MODE,0)
+def update_quest(keys,hit):
+    if hit&64:
+        m=get(K_MENU)-1
+        if m<0:m=7
+        setv(K_MENU,m)
+        tone(480)
+    elif hit&128:
+        m=get(K_MENU)+1
+        if m>7:m=0
+        setv(K_MENU,m)
+        tone(480)
+    if (hit&1)|(hit&8):start_run(3,get(K_MENU))
+    if hit&2:setv(K_MODE,0)
+def update_pause(keys,hit):
+    if (hit&1)|(hit&8):setv(K_MODE,3)
+    if hit&2:
+        consider_best()
+        setv(K_MODE,0)
+def update_over(keys,hit):
+    if (hit&1)|(hit&8):start_run(get(K_KIND),get(K_QID))
+    if hit&2:setv(K_MODE,0)
+def start_run(kind,q):
+    setv(K_MODE,3)
+    setv(K_KIND,kind)
+    setv(K_QID,q)
+    setv(K_SCORE,0)
+    setv(K_LEVEL,1)
+    setv(K_BASE,0)
+    setv(K_CHAIN,1)
+    setv(K_MULT,1)
+    setv(K_MOVES,-1)
+    setv(K_TIME,-1)
+    setv(K_PROG,0)
+    setv(K_REASON,0)
+    setv(K_PHASE,0)
+    setv(K_ANIM,0)
+    setv(K_SEL,0)
+    setv(K_CX,3)
+    setv(K_CY,4)
+    setv(K_PMOVE,0)
+    setv(K_CASC,0)
+    setv(K_BSTEP,0)
+    setv(K_SHUF,0)
+    setv(K_POP,0)
+    setv(K_HINT,0)
+    setv(K_SHAKE,0)
+    setv(K_NEW,0)
+    setv(K_IDLE,0)
+    setv(K_LVF,0)
+    setv(K_NOMV,0)
+    setv(K_PREF,0)
+    setv(K_SUB,0)
+    setv(K_GOAL,900)
+    fill_board()
+    if kind==0:retarget()
+    if kind==1:
+        setv(K_TIME,60)
+        setv(K_MULT,1)
+    if kind==2:setv(K_GOAL,0)
+    if kind==3:setup_quest(q)
+    find_hint()
+def music():
+    if get(K_SND)==0:return 0
+    if get(K_LOCK)>0:
+        setv(K_LOCK,get(K_LOCK)-1)
+        return 0
+    t=get(K_MUST)+1
+    period=12
+    if get(K_MODE)==3:
+        if get(K_KIND)==1:period=8
+        if get(K_KIND)==2:period=16
+    if t<period:
+        setv(K_MUST,t)
+        return 0
+    setv(K_MUST,0)
+    pos=get(K_MUSP)
+    addr=MUS+(pos<<2)
+    a=rh(addr)
+    b=rh(addr+2)
+    if a:
+        wh(IO+98,25216)
+        wh(IO+100,32768+a)
+    if b:
+        wh(IO+104,29504)
+        wh(IO+108,32768+b)
+    setv(K_MUSP,(pos+1)&63)
+    return 1
+def px(x,y,c):
+    if (x>=0)&(x<240)&(y>=0)&(y<160):wb(FRAME+y*240+x,c)
+def rect(x,y,w,h,c):
+    j=0
+    while j<h:
+        i=0
+        yy=y+j
+        while i<w:
+            px(x+i,yy,c)
+            i=i+1
+        j=j+1
+def glyph(x,y,ch,c,z):
+    j=0
+    while j<7:
+        mask=rb(ART+512+ch*8+j)
+        i=0
+        while i<5:
+            if mask&(16>>i):
+                if z==1:px(x+i,y+j,c)
+                else:rect(x+(i<<1),y+(j<<1),2,2,c)
+            i=i+1
+        j=j+1
+def label(x,y,idx,c,z):
+    p=LAB+idx*32
+    while rb(p):
+        glyph(x,y,rb(p),c,z)
+        x=x+6*z
+        p=p+1
+def number(x,y,v,c):
+    if v<0:v=0
+    if v>999999:v=999999
+    d5=divide(v,100000)
+    r=v-d5*100000
+    d4=divide(r,10000)
+    r=r-d4*10000
+    d3=divide(r,1000)
+    r=r-d3*1000
+    d2=divide(r,100)
+    r=r-d2*100
+    d1=divide(r,10)
+    d0=r-d1*10
+    started=0
+    if d5>0:
+        glyph(x,y,48+d5,c,1)
+        x=x+6
+        started=1
+    if (d4>0)|started:
+        glyph(x,y,48+d4,c,1)
+        x=x+6
+        started=1
+    if (d3>0)|started:
+        glyph(x,y,48+d3,c,1)
+        x=x+6
+        started=1
+    if (d2>0)|started:
+        glyph(x,y,48+d2,c,1)
+        x=x+6
+        started=1
+    if (d1>0)|started:
+        glyph(x,y,48+d1,c,1)
+        x=x+6
+    glyph(x,y,48+d0,c,1)
+def panel(x,y,w,h):
+    rect(x,y,w,h,44)
+    rect(x,y,w,1,4)
+    rect(x,y+h-1,w,1,4)
+    rect(x,y,1,h,4)
+    rect(x+w-1,y,1,h,4)
+def bar(x,y,w,have,need,c):
+    rect(x,y,w,4,4)
+    if need<=0:return 0
+    if have<0:have=0
+    if have>need:have=need
+    f=divide(have*w,need)
+    if f>w:f=w
+    if f>0:rect(x,y,f,4,c)
+    return f
+def show_time(x,y,sec,c):
+    if sec<0:sec=0
+    if sec>599:sec=599
+    m=divide(sec,60)
+    s=mod(sec,60)
+    glyph(x,y,48+m,c,1)
+    px(x+6,y+1,c)
+    px(x+6,y+2,c)
+    px(x+6,y+4,c)
+    px(x+6,y+5,c)
+    glyph(x+10,y,48+divide(s,10),c,1)
+    glyph(x+16,y,48+mod(s,10),c,1)
+def blit_fast(addr,x,y):
+    j=0
+    while j<16:
+        yy=y+j
+        if (yy>=0)&(yy<160)&(x>=0)&(x<=224):
+            s=addr+(j<<4)
+            d=FRAME+yy*240+x
+            ww(d,rw(s))
+            ww(d+4,rw(s+4))
+            ww(d+8,rw(s+8))
+            ww(d+12,rw(s+12))
+        j=j+1
+def blit_key(addr,x,y):
+    j=0
+    while j<16:
+        yy=y+j
+        if (yy>=0)&(yy<160):
+            i=0
+            while i<16:
+                xx=x+i
+                if (xx>=0)&(xx<240):
+                    c=rb(addr+(j<<4)+i)
+                    if (c!=0)&(c!=2):wb(FRAME+yy*240+xx,c)
+                i=i+1
+        j=j+1
+def sprite_of(x,y):
+    o=over(x,y)
+    if o==4:return 22
+    if o==5:return 23
+    if o==9:return 23
+    v=cell(x,y)
+    if v==30:return 21
+    if (v>=21)&(v<=27):return 14+(v-21)
+    if (v>=11)&(v<=17):return 7+(v-11)
+    if (v>=1)&(v<=7):return v-1
+    return -1
+def box(x,y,c):
+    rect(x,y,16,1,c)
+    rect(x,y+15,16,1,c)
+    rect(x,y,1,16,c)
+    rect(x+15,y,1,16,c)
+def draw_gem(x,y,px,py,key):
+    id=sprite_of(x,y)
+    if id<0:return 0
+    if key:blit_key(GEM+id*256,px,py)
+    else:blit_fast(GEM+id*256,px,py)
+    o=over(x,y)
+    if o==1:blit_key(GEM+24*256,px,py)
+    if o==2:blit_key(GEM+25*256,px,py)
+    if o==3:blit_key(GEM+26*256,px,py)
+    return 1
+def hidden(x,y):
+    if (get(K_ANIM)==1)|(get(K_ANIM)==2):
+        if (x==get(K_AX))&(y==get(K_AY)):return 1
+        if (x==get(K_BX))&(y==get(K_BY)):return 1
+    return 0
+def shake_x():
+    s=get(K_SHAKE)
+    if s<=0:return 0
+    if s&1:return 1
+    return 0
+def show_hint():
+    if get(K_HINT)>0:return 1
+    if get(K_KIND)==2:
+        if get(K_IDLE)>220:return 1
+    return 0
+def draw_board():
+    sh=shake_x()
+    y=7
+    while y>=0:
+        x=0
+        while x<8:
+            if hidden(x,y)==0:
+                px0=OX+x*16+sh
+                py0=OY+y*16-fall(x,y)
+                if (get(K_ANIM)==3)&marked(x,y)&((get(K_ANIMT)&1)==0):rect(px0,py0,16,16,10)
+                else:draw_gem(x,y,px0,py0,0)
+            x=x+1
+        y=y-1
+    if get(K_ANIM)==1:
+        t=get(K_ANIMT)
+        slide=(8-t)*2
+        if slide<0:slide=0
+        draw_gem(get(K_BX),get(K_BY),OX+get(K_BX)*16+(get(K_AX)-get(K_BX))*slide+sh,OY+get(K_BY)*16+(get(K_AY)-get(K_BY))*slide,1)
+        draw_gem(get(K_AX),get(K_AY),OX+get(K_AX)*16+(get(K_BX)-get(K_AX))*slide+sh,OY+get(K_AY)*16+(get(K_BY)-get(K_AY))*slide,1)
+    if get(K_ANIM)==2:
+        t=get(K_ANIMT)
+        n=t
+        if t>4:n=8-t
+        if n<0:n=0
+        slide=n*2
+        draw_gem(get(K_AX),get(K_AY),OX+get(K_AX)*16+(get(K_BX)-get(K_AX))*slide+sh,OY+get(K_AY)*16+(get(K_BY)-get(K_AY))*slide,1)
+        draw_gem(get(K_BX),get(K_BY),OX+get(K_BX)*16+(get(K_AX)-get(K_BX))*slide+sh,OY+get(K_BY)*16+(get(K_AY)-get(K_BY))*slide,1)
+    if (get(K_TICK)&8)==0:
+        box(OX+get(K_CX)*16+sh,OY+get(K_CY)*16,7)
+    if get(K_SEL):box(OX+get(K_SX)*16+sh,OY+get(K_SY)*16,10)
+    if show_hint():
+        if get(K_TICK)&16:
+            box(OX+get(K_H1X)*16+sh,OY+get(K_H1Y)*16,8)
+            box(OX+get(K_H2X)*16+sh,OY+get(K_H2Y)*16,8)
+def draw_hud():
+    label(146,8,L_SCORE,5,1)
+    number(146,18,get(K_SCORE),10)
+    label(146,32,L_BEST,6,1)
+    best=get(K_BC)
+    if get(K_KIND)==1:best=get(K_BB)
+    if get(K_KIND)==2:best=get(K_BZ)
+    number(146,42,best,5)
+    y=58
+    if get(K_KIND)==0:
+        label(146,y,L_LV,6,1)
+        number(164,y,get(K_LEVEL),5)
+        have=get(K_SCORE)-get(K_BASE)
+        bar(146,y+10,80,have,get(K_GOAL),8)
+        y=y+18
+    if get(K_KIND)==1:
+        label(146,y,L_MULTI,6,1)
+        glyph(186,y,88,10,1)
+        number(194,y,get(K_MULT),10)
+        y=y+12
+    if timed():
+        label(146,y,L_TIME,6,1)
+        show_time(176,y,get(K_TIME),7)
+        y=y+12
+    if get(K_MOVES)>=0:
+        label(146,y,L_MOVES,6,1)
+        number(188,y,get(K_MOVES),5)
+        y=y+12
+    if get(K_CHAIN)>1:
+        label(146,y,L_CHAIN,6,1)
+        number(188,y,get(K_CHAIN),10)
+        y=y+12
+    if get(K_KIND)==3:
+        label(146,y,L_SPARK+get(K_QID),5,1)
+        y=y+10
+        if (get(K_QID)==0)|(get(K_QID)==7):bar(146,y,80,get(K_SCORE),get(K_GOAL),10)
+        else:
+            number(146,y,get(K_PROG),8)
+            glyph(170,y,47,6,1)
+            number(178,y,get(K_GOAL),6)
+    if get(K_POP)>0:number(get(K_POPX),get(K_POPY)-(46-get(K_POP)),get(K_POPV),10)
+    if get(K_LVF)>10:
+        panel(36,64,96,28)
+        label(48,74,L_LV,10,2)
+        number(96,78,get(K_LEVEL),7)
+    if get(K_NOMV)>0:
+        panel(24,70,100,22)
+        label(36,76,L_SHUFFLE,10,1)
+    if show_hint():label(146,146,L_HINT,8,1)
+def draw_play():
+    dma(PLAYBG,FRAME,9600)
+    label(10,6,L_TITLE,5,1)
+    if get(K_KIND)==0:label(70,6,L_CLASSIC,6,1)
+    if get(K_KIND)==1:label(70,6,L_BLITZ,6,1)
+    if get(K_KIND)==2:label(70,6,L_ZEN,6,1)
+    if get(K_KIND)==3:label(70,6,L_SPARK+get(K_QID),6,1)
+    if get(K_SND)==0:label(10,16,L_SNDOFF,9,1)
+    draw_board()
+    draw_hud()
+def draw_title():
+    dma(TITLEBG,FRAME,9600)
+    label(48,18,L_TITLE,10,2)
+    label(96,42,L_MATCH3,5,1)
+    label(90,58,L_HOME,6,1)
+    m=get(K_MENU)
+    label(40,88,L_CLASSIC,5,1)
+    label(40,100,L_BLITZ,5,1)
+    label(40,112,L_ZEN,5,1)
+    label(40,124,L_QUESTS,5,1)
+    label(40,136,L_HOW,5,1)
+    rect(26,88+m*12,8,8,10)
+    if m==0:label(140,96,L_CLIMB,6,1)
+    if m==1:label(140,96,L_ONEMIN,6,1)
+    if m==2:label(140,96,L_ENDLESS,6,1)
+    if m==3:label(140,96,L_SELECTQ,6,1)
+    best=get(K_BC)
+    if m==1:best=get(K_BB)
+    if m==2:best=get(K_BZ)
+    if m<3:
+        label(140,112,L_BEST,6,1)
+        number(140,124,best,10)
+    if get(K_SND):label(148,68,L_SNDON,8,1)
+    else:label(148,68,L_SNDOFF,9,1)
+def draw_help():
+    dma(TITLEBG,FRAME,9600)
+    panel(10,8,220,144)
+    if get(K_HELP)==0:
+        label(16,14,L_HOW,10,1)
+        label(16,28,L_SWAPHELP,5,1)
+        label(16,42,L_FLAMERULE,5,1)
+        label(16,54,L_FLAMEB,6,1)
+        label(16,68,L_NOVARULE,5,1)
+        label(16,80,L_NOVAC,6,1)
+        label(16,94,L_STARRULE,5,1)
+        label(16,106,L_STARC,6,1)
+        label(16,126,L_ANEXT,10,1)
+    else:
+        label(16,14,L_SPEC,10,1)
+        label(16,30,L_BURST,5,1)
+        label(16,44,L_WIDE,5,1)
+        label(16,58,L_FULL,5,1)
+        label(16,74,L_COMBINE,6,1)
+        label(16,90,L_CONTROLS,5,1)
+        label(16,104,L_STARTP,6,1)
+        label(16,116,L_SELECTS,6,1)
+        label(16,132,L_APLAY,10,1)
+def draw_quests():
+    dma(TITLEBG,FRAME,9600)
+    panel(8,6,224,148)
+    label(16,12,L_SELECTQ,10,1)
+    m=get(K_MENU)
+    i=0
+    while i<8:
+        label(28,28+i*12,L_SPARK+i,5,1)
+        if get(K_QMASK)&(1<<i):rect(18,31+i*12,4,4,10)
+        i=i+1
+    rect(10,29+m*12,5,5,10)
+    label(108,124,L_QDESC+m,6,1)
+    glyph(16,140,65,8,1)
+    label(28,140,L_GO,8,1)
+    glyph(78,140,66,6,1)
+    label(90,140,L_BACK,6,1)
+def draw_pause():
+    draw_play()
+    panel(32,28,176,108)
+    label(70,40,L_PAUSED,10,2)
+    glyph(58,78,65,10,1)
+    label(70,78,L_RESUME,5,1)
+    glyph(58,96,66,6,1)
+    label(70,96,L_QUIT,6,1)
+def draw_over():
+    dma(PLAYBG,FRAME,9600)
+    panel(28,28,184,108)
+    reason=get(K_REASON)
+    if reason==1:label(70,38,L_CLEARED,10,2)
+    elif reason==3:label(64,38,L_TIMEUP,10,2)
+    elif reason==4:label(64,38,L_ESCAPED,9,2)
+    elif reason==2:label(40,38,L_OUT,9,1)
+    else:label(70,38,L_FAILED,9,2)
+    label(48,68,L_SCORE,6,1)
+    number(90,68,get(K_SCORE),10)
+    if get(K_NEW):label(48,84,L_NEWBEST,10,1)
+    label(40,112,L_RETRY,5,1)
+def draw():
+    mode=get(K_MODE)
+    if mode==3:draw_play()
+    elif mode==4:draw_pause()
+    elif mode==5:draw_over()
+    elif mode==2:draw_quests()
+    elif mode==1:draw_help()
+    else:draw_title()
+def fill_frame(c):
+    pack=c*16843009
+    i=0
+    while i<9600:
+        ww(FRAME+(i<<2),pack)
+        i=i+1
+def main():
+    i=0
+    while i<820:
+        setv(i,0)
+        i=i+1
+    setv(K_RNG,262143)
+    setv(K_SND,1)
+    setv(K_MENU,0)
+    wh(IO,0x0484)
+    dma(ART,83886080,128)
+    wh(IO+132,128)
+    wh(IO+128,0xFF77)
+    wh(IO+130,2)
+    wh(IO+32,256)
+    wh(IO+34,0)
+    wh(IO+36,0)
+    wh(IO+38,256)
+    ww(IO+40,0)
+    ww(IO+44,0)
+    load_sram()
+    fill_frame(1)
+    dma(FRAME,100663296,9600)
+    dma(FRAME,100704256,9600)
+    prev=0
+    page=0
+    while 1:
+        keys=(rh(IO+304)^1023)&1023
+        hit=keys&(prev^1023)
+        prev=keys
+        mode=get(K_MODE)
+        if mode==3:update_play(keys,hit)
+        elif mode==4:update_pause(keys,hit)
+        elif mode==5:update_over(keys,hit)
+        elif mode==2:update_quest(keys,hit)
+        elif mode==1:update_help(keys,hit)
+        else:update_title(keys,hit)
+        music()
+        draw()
+        dst=100704256
+        if page:dst=100663296
+        dma(FRAME,dst,9600)
+        spin=0
+        while rh(IO+6)>=160:spin=0
+        while rh(IO+6)<160:spin=0
+        page=1-page
+        wh(IO,0x404+(page<<4))

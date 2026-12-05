@@ -1,0 +1,330 @@
+"""Original Gemfall art: jewel sprites, cabinet backgrounds, font, and score."""
+import math, struct
+from PIL import Image, ImageDraw
+
+# GBA palette indices. Board cells use 2 so gem corners can key against the well.
+PALETTE = [
+    "000000", "120810", "241428", "3a2048", "6e4a78", "ffe7b8", "b79cc4", "ffffff",
+    "7dffa8", "ff5b6a", "ffd24a", "e4263a", "ff8b98", "8c1020", "f08818", "ffd27a",
+    "8a4c08", "1ea84a", "8dffb0", "0c5c28", "2f6dff", "a9c4ff", "16348f", "b44dff",
+    "e4b6ff", "64148f", "d5d8ea", "f4f6ff", "8d93ad", "e6c83a", "fff3a8", "8a7010",
+    "ff7a18", "ffe14a", "fff6c8", "5ce8ff", "ff4fd8", "d7f6ff", "8fd4ff", "ff5fa8",
+    "ffe0f2", "6a6270", "3a3442", "b1a8b8", "2a1834", "14c88a", "102018", "ffd0a8",
+]
+
+LABELS = [
+    "GEMFALL", "CLASSIC", "BLITZ", "ZEN", "QUESTS", "HOW TO PLAY", "MATCH 3",
+    "SWAP GEMS TO MATCH 3", "4 IN A LINE MAKES A FLAME", "FLAME BLASTS A 3X3",
+    "5 IN A LINE MAKES A NOVA", "NOVA CLEARS A COLOR", "L OR T MAKES A STAR",
+    "STAR CLEARS ROW + COLUMN", "COMBINE TWO SPECIALS", "FLAME + FLAME BIG BURST",
+    "STAR + STAR WIDE CROSS", "NOVA + NOVA FULL CLEAR", "A SWAP  B CANCEL  L HINT",
+    "START PAUSES THE GAME", "SELECT TOGGLES SOUND", "SCORE", "LEVEL", "BEST",
+    "TIME", "MOVES", "MULTI", "CHAIN", "PAUSED", "RESUME", "QUIT", "YOU WIN",
+    "TIME UP", "NO MOVES", "GOAL", "A RETRY  B MENU", "SOUND ON", "SOUND OFF",
+    "SPARK", "RUBIES", "FROST", "WINGS", "VAULT", "PYRE", "CROSS", "RUSH",
+    "1000 PTS IN 22 MOVES", "MATCH 18 RED GEMS", "BREAK ALL THE ICE",
+    "FREE 5 BUTTERFLIES", "MATCH 5 GOLD GEMS", "CREATE 2 FLAMES",
+    "CREATE ONE STAR", "1200 PTS IN 45 SEC", "CLEARED", "FAILED",
+    "ESCAPED", "OUT OF MOVES", "NEW BEST", "ONE MINUTE RUSH", "ENDLESS RELAX",
+    "CLIMB THE LEVELS", "SELECT A TRIAL", "A NEXT", "A PLAY", "GO", "BACK",
+    "HINT", "SHUFFLE", "X", "LV", "ICE", "GOLD", "FREE", "MADE", "HOMEBREW",
+    "SPECIALS CAN COMBINE", "PAUSED", "TRY AGAIN",
+]
+
+# Melody is original. MIDI numbers, 0 is a rest. Eight bars, eight steps each.
+MELODY = [
+    76, 0, 79, 76, 74, 72, 76, 0,
+    74, 76, 79, 0, 77, 76, 74, 0,
+    72, 74, 76, 79, 76, 74, 72, 67,
+    69, 0, 72, 74, 76, 74, 72, 0,
+    74, 0, 72, 69, 67, 69, 72, 0,
+    76, 79, 81, 0, 79, 76, 74, 72,
+    67, 0, 71, 74, 76, 74, 71, 0,
+    72, 0, 76, 79, 76, 72, 69, 0,
+]
+BASS = [
+    57, 0, 57, 0, 64, 0, 60, 0,
+    55, 0, 55, 0, 62, 0, 57, 0,
+    53, 0, 53, 0, 60, 0, 57, 0,
+    48, 0, 55, 0, 60, 0, 48, 0,
+    50, 0, 50, 0, 57, 0, 53, 0,
+    52, 0, 52, 0, 59, 0, 55, 0,
+    43, 0, 50, 0, 55, 0, 47, 0,
+    48, 0, 55, 0, 60, 0, 52, 0,
+]
+
+
+def rgb555(h):
+    r = int(h[0:2], 16) >> 3
+    g = int(h[2:4], 16) >> 3
+    b = int(h[4:6], 16) >> 3
+    return r | (g << 5) | (b << 10)
+
+
+def blank():
+    return Image.new("L", (16, 16), 2)
+
+
+def diamond(fill, lite, dark):
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.polygon([(8, 1), (14, 8), (8, 14), (2, 8)], fill=dark)
+    d.polygon([(8, 3), (12, 8), (8, 13), (4, 8)], fill=fill)
+    d.polygon([(8, 3), (11, 7), (8, 8), (5, 7)], fill=lite)
+    d.point((6, 6), fill=7)
+    return im
+
+
+def hexagon(fill, lite, dark):
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.polygon([(4, 2), (11, 2), (14, 8), (11, 13), (4, 13), (1, 8)], fill=dark)
+    d.polygon([(5, 3), (10, 3), (12, 8), (10, 12), (5, 12), (3, 8)], fill=fill)
+    d.polygon([(5, 3), (10, 3), (8, 8), (4, 7)], fill=lite)
+    d.point((6, 5), fill=7)
+    return im
+
+
+def emerald(fill, lite, dark):
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.polygon([(5, 1), (10, 1), (14, 5), (14, 10), (10, 14), (5, 14), (1, 10), (1, 5)], fill=dark)
+    d.polygon([(5, 3), (10, 3), (12, 6), (12, 9), (10, 12), (5, 12), (3, 9), (3, 6)], fill=fill)
+    d.polygon([(5, 3), (10, 3), (9, 6), (6, 6)], fill=lite)
+    d.line((5, 6, 10, 6), fill=lite)
+    d.point((6, 5), fill=7)
+    return im
+
+
+def square_cut(fill, lite, dark):
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.rectangle((2, 2, 13, 13), fill=dark)
+    d.rectangle((4, 4, 11, 11), fill=fill)
+    d.polygon([(4, 4), (11, 4), (8, 8)], fill=lite)
+    d.line((4, 4, 11, 11), fill=dark)
+    d.line((11, 4, 4, 11), fill=dark)
+    d.point((6, 5), fill=7)
+    return im
+
+
+def teardrop(fill, lite, dark):
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.polygon([(8, 1), (12, 6), (12, 10), (8, 14), (3, 10), (3, 6)], fill=dark)
+    d.polygon([(8, 3), (11, 7), (11, 10), (8, 13), (5, 10), (5, 7)], fill=fill)
+    d.polygon([(8, 3), (10, 6), (8, 8), (6, 6)], fill=lite)
+    d.point((7, 5), fill=7)
+    return im
+
+
+def pearl(fill, lite, dark):
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.ellipse((2, 2, 13, 13), fill=dark)
+    d.ellipse((4, 4, 11, 11), fill=fill)
+    d.ellipse((5, 4, 9, 8), fill=lite)
+    d.point((6, 5), fill=7)
+    return im
+
+
+def kite(fill, lite, dark):
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.polygon([(8, 1), (13, 6), (8, 14), (2, 6)], fill=dark)
+    d.polygon([(8, 3), (11, 6), (8, 12), (4, 6)], fill=fill)
+    d.polygon([(8, 3), (10, 6), (8, 7), (5, 6)], fill=lite)
+    d.line((8, 3, 8, 12), fill=dark)
+    d.point((7, 5), fill=7)
+    return im
+
+
+SHAPES = [diamond, hexagon, emerald, square_cut, teardrop, pearl, kite]
+# Base, light, dark palette index per gem color 1..7.
+TONES = [
+    (11, 12, 13), (14, 15, 16), (17, 18, 19), (20, 21, 22),
+    (23, 24, 25), (26, 27, 28), (29, 30, 31),
+]
+
+
+def add_flame(im):
+    d = ImageDraw.Draw(im)
+    d.polygon([(11, 1), (14, 5), (12, 5), (15, 9), (10, 9), (12, 6), (9, 5)], fill=32)
+    d.point((12, 3), fill=33)
+    d.point((13, 7), fill=34)
+    return im
+
+
+def add_star(im):
+    d = ImageDraw.Draw(im)
+    d.polygon([(8, 1), (9, 4), (13, 4), (10, 6), (11, 10), (8, 8), (5, 10), (6, 6), (3, 4), (7, 4)], fill=33)
+    d.point((8, 5), fill=7)
+    return im
+
+
+def hypercube():
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.polygon([(4, 4), (11, 4), (13, 6), (13, 12), (6, 12), (4, 10)], fill=36)
+    d.polygon([(3, 5), (10, 5), (10, 11), (3, 11)], fill=35)
+    d.polygon([(5, 3), (12, 3), (12, 9), (10, 11), (10, 5), (5, 5)], fill=34)
+    d.rectangle((6, 6, 8, 8), fill=7)
+    d.point((7, 4), fill=33)
+    return im
+
+
+def rock():
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.polygon([(2, 6), (5, 2), (11, 3), (14, 7), (12, 13), (4, 14), (1, 9)], fill=42)
+    d.polygon([(4, 6), (8, 4), (12, 7), (10, 11), (5, 11)], fill=43)
+    d.point((6, 7), fill=7)
+    d.point((10, 8), fill=7)
+    d.line((4, 9, 11, 8), fill=42)
+    return im
+
+
+def gold_token():
+    im = blank()
+    d = ImageDraw.Draw(im)
+    d.ellipse((2, 2, 13, 13), fill=31)
+    d.ellipse((4, 4, 11, 11), fill=10)
+    d.polygon([(8, 3), (9, 7), (13, 8), (9, 9), (8, 13), (7, 9), (3, 8), (7, 7)], fill=30)
+    d.point((8, 8), fill=7)
+    return im
+
+
+def ice(thick):
+    im = Image.new("L", (16, 16), 0)
+    d = ImageDraw.Draw(im)
+    c = 38 if thick else 37
+    d.rectangle((0, 0, 15, 15), outline=c)
+    d.rectangle((1, 1, 14, 14), outline=38 if thick else 37)
+    d.line((2, 4, 13, 8), fill=c)
+    d.line((3, 12, 12, 3), fill=38)
+    if thick:
+        d.line((1, 8, 14, 6), fill=7)
+    return im
+
+
+def butterfly():
+    im = Image.new("L", (16, 16), 0)
+    d = ImageDraw.Draw(im)
+    d.polygon([(7, 7), (2, 3), (1, 7), (4, 8)], fill=39)
+    d.polygon([(8, 7), (13, 3), (14, 7), (11, 8)], fill=39)
+    d.polygon([(7, 8), (3, 12), (2, 9), (5, 8)], fill=36)
+    d.polygon([(8, 8), (12, 12), (13, 9), (10, 8)], fill=36)
+    d.line((8, 4, 8, 13), fill=40)
+    d.point((8, 3), fill=7)
+    return im
+
+
+def build_gems():
+    frames = []
+    for i, shape in enumerate(SHAPES):
+        fill, lite, dark = TONES[i]
+        frames.append(shape(fill, lite, dark))
+    for i, shape in enumerate(SHAPES):
+        fill, lite, dark = TONES[i]
+        frames.append(add_flame(shape(fill, lite, dark)))
+    for i, shape in enumerate(SHAPES):
+        fill, lite, dark = TONES[i]
+        frames.append(add_star(shape(fill, lite, dark)))
+    frames.append(hypercube())
+    frames.append(rock())
+    frames.append(gold_token())
+    frames.append(ice(False))
+    frames.append(ice(True))
+    frames.append(butterfly())
+    blob = b"".join(im.tobytes() for im in frames)
+    if len(frames) != 27 or len(blob) != 27 * 256:
+        raise SystemExit("gem sheet")
+    return blob, frames
+
+
+def make_title(frames):
+    im = Image.new("L", (240, 160), 1)
+    d = ImageDraw.Draw(im)
+    for y in range(160):
+        d.line((0, y, 239, y), fill=1 if y < 118 else 44)
+    d.rectangle((0, 0, 239, 159), outline=4)
+    d.rectangle((3, 3, 236, 156), outline=3)
+    d.rectangle((18, 78, 222, 150), fill=44, outline=4)
+    spots = [(8, 8, 0), (28, 18, 3), (214, 10, 4), (196, 22, 2), (12, 132, 1), (214, 132, 5)]
+    for x, y, g in spots:
+        im.paste(frames[g], (x, y))
+    im.paste(frames[21], (206, 46))
+    return im
+
+
+def make_board():
+    im = Image.new("L", (240, 160), 1)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 239, 159), outline=4)
+    d.rectangle((2, 2, 237, 157), outline=3)
+    d.rectangle((140, 4, 234, 154), fill=44, outline=4)
+    d.rectangle((6, 26, 136, 156), fill=2, outline=4)
+    d.rectangle((8, 28, 135, 155), fill=2)
+    return im
+
+
+def reg(n):
+    if not n:
+        return 0
+    return round(2048 - 131072 / (440 * 2 ** ((n - 69) / 12.0))) & 0x7FF
+
+
+def assets():
+    b = bytearray()
+
+    def put(offset, data):
+        if offset + len(data) > len(b):
+            b.extend(b"\x00" * (offset + len(data) - len(b)))
+        b[offset:offset + len(data)] = data
+
+    pals = b"".join(struct.pack("<H", rgb555(c)) for c in PALETTE)
+    pals = pals + b"\x00" * (512 - len(pals))
+    put(0, pals)
+    patterns = [
+        "0E11111F111111", "1E11111E11111E", "0F10101010100F", "1E11111111111E",
+        "1F10101E10101F", "1F10101E101010", "0F10101711110F", "1111111F111111",
+        "0E04040404040E", "0702020212120C", "11121418141211", "1010101010101F",
+        "111B1515111111", "11191915131311", "0E11111111110E", "1E11111E101010",
+        "0E11111115120D", "1E11111E141211", "0F10100E01011E", "1F040404040404",
+        "1111111111110E", "111111110A0A04", "11111115151B11", "11110A040A1111",
+        "11110A04040404", "1F01020408101F",
+    ]
+    digits = [
+        "0E11131519110E", "040C040404040E", "0E11010204081F", "1E01010E01011E",
+        "02060A121F0202", "1F10101E01011E", "0E10101E11110E", "1F010204080808",
+        "0E11110E11110E", "0E11110F01010E",
+    ]
+    glyphs = list(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", patterns)) + list(zip("0123456789", digits))
+    glyphs += [("/", "01020204080810"), ("+", "0004041F040400"), ("-", "00001F00000000"), (":", "00040000040000")]
+    for ch, pat in glyphs:
+        put(0x200 + ord(ch) * 8, bytes.fromhex(pat))
+    allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /+-")
+    if len(LABELS) > 80:
+        raise SystemExit("too many labels")
+    for i, s in enumerate(LABELS):
+        if len(s) > 31 or any(ch not in allowed for ch in s):
+            raise SystemExit("bad label %d %r" % (i, s))
+        put(0x2800 + i * 32, s.encode() + b"\0")
+    if len(MELODY) != 64 or len(BASS) != 64:
+        raise SystemExit("music")
+    music = bytearray()
+    for a, c in zip(MELODY, BASS):
+        music.extend(struct.pack("<HH", reg(a), reg(c)))
+    put(0x3400, music)
+    blob, frames = build_gems()
+    put(0x4000, blob)
+    put(0x8000, make_title(frames).tobytes())
+    put(0x12000, make_board().tobytes())
+    return b
+
+
+if __name__ == "__main__":
+    data = assets()
+    print("assets", len(data), "labels", len(LABELS))
+    for i, s in enumerate(LABELS):
+        print(i, s)
