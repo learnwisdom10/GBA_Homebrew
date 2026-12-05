@@ -154,7 +154,10 @@ def wbyte(w,f):
     return rb(ART+47104+w*8+f)
 def ground(x,y):
     if (x<0)|(x>=240)|(y<20)|(y>=160):return 0
-    return rb(LAND+y*240+x)>=16
+    c=rb(LAND+y*240+x)
+    if c==15:return 1
+    if c>=16:return 1
+    return 0
 def floorat(x):
     y=20
     while (y<159)&(ground(x,y)==0):y=y+1
@@ -451,16 +454,20 @@ def advance(who,weapon):
     setv(13,get(13)+(wind>>2))
     beh=wbyte(weapon,0)
     g=34
-    if beh==25:g=10
-    if beh==14:g=8
+    if beh==25:g=18
+    if (beh==14)|(beh==15)|(beh==16):g=12
     setv(14,get(14)+g)
     hm=wbyte(weapon,3)
     if hm:
-        step=3
-        if hm==2:step=7
+        step=4
+        if hm==2:step=8
         enemy=tx(1-who)
         if (get(11)>>8)<enemy:setv(13,get(13)+step)
         else:setv(13,get(13)-step)
+        if (get(12)>>8)>get(21):setv(14,get(14)-2)
+    if beh==21:
+        if absolute((get(11)>>8)-tx(1-who))<10:
+            if get(14)<80:setv(14,96)
     age=get(15)+1
     setv(15,age)
     ix=x>>8
@@ -469,19 +476,44 @@ def advance(who,weapon):
     enemy=tx(1-who)
     if (absolute(ix-enemy)<7)&(absolute(iy-get(21))<6):return 1
     if ground(ix,iy):
-        dig=wbyte(weapon,4)
-        if (dig>0)&(get(16)<dig):
+        pix=rb(LAND+iy*240+ix)
+        if (pix==15)&(beh!=9)&(get(16)<3):
+            setv(14,-(get(14)>>1)-16)
             setv(16,get(16)+1)
-            if (beh==15)|(beh==16):
-                if tx(who)<enemy:setv(13,110)
-                else:setv(13,-110)
-                setv(14,30)
-            else:setv(14,70)
+            setv(12,(iy-2)<<8)
             return 0
-        if ((beh==17)|(beh==28))&(get(16)==0)&(get(14)>0):
+        dig=wbyte(weapon,4)
+        if (dig>0)&(get(16)<dig)&((beh==14)|(beh==15)|(beh==16)):
+            setv(16,get(16)+1)
+            if beh==14:
+                setv(14,46)
+                setv(13,0)
+            if beh==15:
+                if tx(who)<enemy:setv(13,72)
+                else:setv(13,-72)
+                setv(14,6)
+            if beh==16:
+                if absolute((x>>8)-enemy)<14:
+                    setv(14,-90)
+                    setv(13,0)
+                    setv(12,((y>>8)-6)<<8)
+                    setv(16,dig)
+                    return 0
+                if tx(who)<enemy:setv(13,64)
+                else:setv(13,-64)
+                setv(14,8)
+            return 0
+        if (beh==17)&(get(16)<dig)&(get(14)>0):
             setv(14,-((get(14)*3)>>2))
             setv(12,(floorat(ix)-2)<<8)
-            setv(16,1)
+            setv(16,get(16)+1)
+            return 0
+        if (beh==25)&(get(16)<10):
+            setv(16,get(16)+1)
+            setv(14,0)
+            if get(13)>=0:setv(13,36)
+            else:setv(13,-36)
+            setv(12,(floorat(ix)-2)<<8)
             return 0
         return 1
     return 0
@@ -515,32 +547,76 @@ def pillar(x,y,h):
             if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,dirt(xx,yy))
             i=i+1
         j=j+1
+def wall(x,y,h):
+    j=0
+    while j<h:
+        i=-2
+        while i<=2:
+            xx=x+i
+            yy=y-j
+            if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,15)
+            i=i+1
+        j=j+1
+def wedge(who):
+    a=get(5+who*3)
+    sign=1
+    if who:sign=-1
+    x=tx(who)
+    y=floorat(x)-6
+    i=0
+    while i<36:
+        half=2+(i>>3)
+        cx=x+sign*((sine(90-a)*i)>>5)
+        cy=y-((sine(a)*i)>>5)
+        j=-half
+        while j<=half:
+            xx=cx+j
+            yy=cy
+            if (xx>=0)&(xx<240)&(yy>=20)&(yy<160):wb(LAND+yy*240+xx,rb(ART+4096+yy*240+xx))
+            j=j+1
+        i=i+1
 def boom(x,y):
     w=get(54)
     beh=wbyte(w,0)
     r=wbyte(w,1)
     build=wbyte(w,5)
-    if build==2:pillar(x,y,r+12)
+    if (get(61))&((beh==19)|(beh==26)):r=r>>1
+    if r<=0:
+        setv(19,x)
+        setv(20,y)
+        spawn_particles(x,y,4,0)
+        return 0
+    if build==2:wall(x,y,r+8)
     else:blast(x,y,r,build)
-    if beh==12:blast(x,y,r+5,0)
+    if beh==4:
+        i=1
+        while i<6:
+            blast(x,y+(i*5),8-i,0)
+            i=i+1
+    if beh==12:
+        blast(x-10,y,4,0)
+        blast(x+10,y,4,0)
+        blast(x,y-8,4,0)
+        blast(x-6,y+6,3,0)
+        blast(x+6,y+6,3,0)
     if beh==18:
-        blast(x-14,y,8,0)
-        blast(x+14,y,8,0)
-    if beh==11:
-        blast(x-16,y,7,0)
-        blast(x+16,y,7,0)
+        blast(x-14,y+3,5,0)
+        blast(x+12,y-2,5,0)
+        blast(x-22,y+6,4,0)
+        blast(x+18,y+5,4,0)
     if beh==20:
-        blast(x-10,y-6,5,0)
-        blast(x+8,y+6,5,0)
-    if beh==7:
-        blast(x-16,y,6,0)
-        blast(x+16,y,6,0)
-    if beh==10:
-        blast(x-12,y,7,1)
-        blast(x+12,y,7,1)
-    if (beh==2)|(beh==4):
-        blast(x,y-10,6,0)
-        blast(x,y-18,5,0)
+        blast(x-8,y-4,3,0)
+        blast(x+7,y+5,3,0)
+        blast(x-3,y+7,3,0)
+        blast(x+9,y-2,3,0)
+    if beh==11:
+        foe=tx(1-get(1))
+        if absolute(x-foe)+absolute(y-get(21))<34:
+            blast((x+foe)>>1,(y+get(21))>>1,4,0)
+            blast(foe,get(21),5,0)
+    if beh==25:
+        blast(x-8,y,4,0)
+        blast(x+8,y,4,0)
     addpts(x,y,w)
     if get(1)==0:setv(24,x)
     setv(19,x)
@@ -598,12 +674,36 @@ def step_shot(i):
     setv(b+6,get(16))
     if (r==0)&(before==0)&(get(16)==1):
         beh=wbyte(get(54),0)
-        if (beh==17)|(beh==28):sfx(11)
+        if beh==17:sfx(11)
+    beh=wbyte(get(54),0)
+    ix=get(11)>>8
+    iy=get(12)>>8
+    if (r==0)&(get(16)>before)&((beh==14)|(beh==15)|(beh==16)):blast(ix,iy,2,0)
+    if (r==0)&(get(b+7)==0):
+        dx=absolute(ix-tx(1-get(1)))
+        dy=absolute(iy-get(21))
+        if (beh==6)&(dx+dy<42):
+            setv(b+5,0)
+            burst(ix,iy,5)
+            return 0
+        if (beh==7)&(dx+dy<42):
+            setv(b+5,0)
+            spawn(ix<<8,iy<<8,-60,18,0,1)
+            spawn(ix<<8,iy<<8,-20,32,0,1)
+            spawn(ix<<8,iy<<8,20,32,0,1)
+            spawn(ix<<8,iy<<8,60,18,0,1)
+            sfx(12)
+            return 0
+        if (beh==11)&(dx+dy<30):
+            setv(b+5,0)
+            setv(61,0)
+            boom(ix,iy)
+            return 0
     return r
 def burst(x,y,n):
     sfx(12)
     k=0
-    while (k<n)&(k<4):
+    while (k<n)&(k<5):
         spawn(x<<8,y<<8,((k*40)-60)<<1,-(30+(k*18)),0,1)
         k=k+1
 def kill_shot(i,out):
@@ -611,12 +711,26 @@ def kill_shot(i,out):
     x=get(b)>>8
     y=get(b+1)>>8
     child=get(b+7)
+    extra=get(b+6)
     setv(b+5,0)
     if out!=1:return 0
-    boom(x,y)
-    if child:return 0
     beh=wbyte(get(54),0)
-    if (beh==6)|(beh==19)|(beh==26):burst(x,y,wbyte(get(54),2))
+    if (beh==26)&(child==0):
+        burst(x,y,5)
+        return 0
+    if (beh==13)&(child==0):
+        spawn((x-18)<<8,14<<8,-8,48,0,1)
+        spawn((x-8)<<8,10<<8,0,56,0,1)
+        spawn(x<<8,8<<8,0,60,0,1)
+        spawn((x+8)<<8,10<<8,8,56,0,1)
+        spawn((x+18)<<8,14<<8,12,48,0,1)
+        sfx(15)
+        return 0
+    setv(61,child)
+    boom(x,y)
+    if (beh==2)&(extra<4):spawn(x<<8,(y-3)<<8,0,-140,extra+1,1)
+    if child:return 0
+    if beh==19:burst(x,y,wbyte(get(54),2))
     return 0
 def shots_left():
     n=0
@@ -688,22 +802,29 @@ def fire():
     setv(62,0)
     setv(21,floorat(tx(1-who))-4)
     beh=wbyte(w,0)
-    if (beh==24)|(beh==27):
+    if beh==5:
+        wedge(who)
+        sfx(10)
+        endvolley()
+        return 0
+    if beh==24:
         sign=1
         if who:sign=-1
-        boom(tx(who)+sign*16,floorat(tx(who))-8)
+        boom(tx(who)+sign*8,floorat(tx(who))-4)
         endvolley()
         return 0
     clear_shots()
     n=wbyte(w,2)
     a=get(5+who*3)
     p=get(6+who*3)
-    if (beh==1)|(beh==13)|(beh==23):
+    if (beh==1)|(beh==23):
         k=0
+        step=5
+        if beh==23:step=3
         while k<n:
-            off=(k-(n>>1))*7
+            off=(k-(n>>1))*step
             pp=p
-            if beh==13:pp=clamp(p-26,22,99)
+            if beh==23:pp=clamp(p-8+(k*3),22,99)
             launch(who,clamp(a+off,8,85),pp)
             spawn(get(11),get(12),get(13),get(14),0,0)
             k=k+1
