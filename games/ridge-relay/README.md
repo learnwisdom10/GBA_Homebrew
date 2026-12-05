@@ -11,7 +11,8 @@ Before battle, select your weapons from a randomized shop. AI selects its own se
 - Aim ghost (dotted prediction of your current angle/power)
 - Floating score popup (+N) that rises and fades
 - Brief screen flash on strong hits
-- **Advanced particle physics**: 12 particles with gravity, velocity, simple bounce, fade, and color variety (spawned on impacts; weapon-dependent)
+- Advanced particle physics (gravity, velocity, bounce, fade) with **weapon-specific colors and counts**
+- **Weapon polish**: colored projectile trails and core colors (Heatseeker bright, Napalm warm, etc.)
 - SRAM high score (persists across power cycles)
 - Two music tracks (toggle with L on title screen)
 - Clear difficulty levels (Scout / Ranger / Ace) that affect AI accuracy and wind variance
@@ -43,7 +44,7 @@ On the title screen: shoulder buttons cycle difficulty. L toggles music track. H
 ## Rebuild
 Run `python3 build.py` from this directory with Python 3, Pillow and the LLVM 19 shared library with ARM support. The build compiles the integer-only game.py to ARM7TDMI machine code, includes artwork and note data from assets.py, and writes RidgeRelay.gba. The generated ROM has no Python runtime dependency.
 
-Memory efficient: reuses existing state slots for particles (fixed 12-particle pool with gravity/velocity), minimal extra WRAM, simple 3-byte SRAM high score at 0x0E000000.
+Memory efficient: reuses existing state slots for particles (fixed 12-particle pool), minimal extra WRAM, simple 3-byte SRAM high score at 0x0E000000.
 
 Beta uses a 512 KiB cartridge image. Tested in mGBA. Physical cartridge testing remains outstanding.
 
