@@ -21,15 +21,15 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, and Ze
 | --- | --- |
 | Classic | Endless levels. The goal starts at 900 and climbs. Score carries over. |
 | Blitz | 60 seconds. The multiplier climbs on cascades and falls if you idle. |
-| Zen | No clock and no move limit. A hint appears after you wait. |
+| Zen | No clock and no move limit. A hint appears after you have been still for a while. |
 | Quests | Spark, Rubies, Frost, Wings, Vault, Pyre, Cross, Rush. |
 
 ## Controls
 
 | Button | Action |
 | --- | --- |
-| D-pad | Move the cursor. Hold to repeat. |
-| A | Pick up a gem, or swap it with the cursor. Confirm menus. |
+| D-pad | Move the cursor. With a gem selected, the direction swaps it that way. Hold to repeat cursor movement. |
+| A | Select the gem under the cursor, or put it back. Confirm menus. |
 | B | Put a gem back. Leave a menu. |
 | L or R | Hint. |
 | Start | Pause. A resumes, B quits to the title. |

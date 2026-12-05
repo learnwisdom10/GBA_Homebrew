@@ -721,9 +721,10 @@ def tally(extra):
     add_score(pts)
     setv(K_LAST,pts)
     setv(K_POPV,pts)
-    setv(K_POP,46)
     setv(K_POPX,px)
     setv(K_POPY,py)
+    if pts>=120:setv(K_POP,12)
+    else:setv(K_POP,0)
 def consume_move():
     m=get(K_MOVES)
     if m>0:setv(K_MOVES,m-1)
@@ -733,9 +734,8 @@ def start_clear():
         return 0
     setv(K_ANIM,3)
     setv(K_ANIMT,0)
-    if get(K_LAST)>=240:setv(K_SHAKE,8)
-    if get(K_LAST)>=140:noise(1)
-    else:noise(0)
+    if get(K_LAST)>=400:noise(1)
+    elif get(K_LAST)>=120:noise(0)
     return 1
 def commit_clear():
     y=0
@@ -1256,9 +1256,30 @@ def begin_swap(x1,y1,x2,y2):
     setv(K_CHAIN,1)
     tone(700)
     return 1
+def dir_swap(d):
+    x=get(K_SX)
+    y=get(K_SY)
+    nx=x
+    ny=y
+    if d==1:nx=x-1
+    if d==2:nx=x+1
+    if d==3:ny=y-1
+    if d==4:ny=y+1
+    if nx<0:return 0
+    if nx>7:return 0
+    if ny<0:return 0
+    if ny>7:return 0
+    begin_swap(x,y,nx,ny)
+    if get(K_ANIM)==1:
+        setv(K_CX,nx)
+        setv(K_CY,ny)
+    return 1
 def press_a():
+    if get(K_ANIM)!=0:return 0
     x=get(K_CX)
     y=get(K_CY)
+    setv(K_IDLE,0)
+    setv(K_HINT,0)
     if get(K_SEL)==0:
         if can_pick(x,y):
             setv(K_SEL,1)
@@ -1266,16 +1287,8 @@ def press_a():
             setv(K_SY,y)
             tone(500)
         return 0
-    if (x==get(K_SX))&(y==get(K_SY)):
-        setv(K_SEL,0)
-        return 0
-    if adjacent(x,y,get(K_SX),get(K_SY))==0:
-        if can_pick(x,y):
-            setv(K_SX,x)
-            setv(K_SY,y)
-        return 0
-    begin_swap(get(K_SX),get(K_SY),x,y)
-    return 1
+    setv(K_SEL,0)
+    return 0
 def steer(keys):
     d=0
     if keys&32:d=1
@@ -1296,6 +1309,11 @@ def steer(keys):
         if mod(r,4)==0:go=1
     setv(K_REP,r+1)
     if go==0:return 0
+    setv(K_IDLE,0)
+    setv(K_HINT,0)
+    if get(K_SEL):
+        if r==0:dir_swap(d)
+        return 1
     x=get(K_CX)
     y=get(K_CY)
     if d==1:x=x-1
@@ -1350,12 +1368,16 @@ def update_play(keys,hit):
         setv(K_MODE,4)
         return 0
     if hit&4:toggle_sound()
+    steer(keys)
+    if hit&2:
+        setv(K_SEL,0)
+        setv(K_IDLE,0)
+        setv(K_HINT,0)
+    if hit&1:press_a()
     if (hit&512)|(hit&256):
         find_hint()
-        setv(K_HINT,200)
-    steer(keys)
-    if hit&2:setv(K_SEL,0)
-    if hit&1:press_a()
+        setv(K_HINT,180)
+        setv(K_IDLE,0)
     hud_tick()
     return 1
 def update_title(keys,hit):
@@ -1625,9 +1647,10 @@ def shake_x():
     if s&1:return 1
     return 0
 def show_hint():
+    if get(K_SEL):return 0
     if get(K_HINT)>0:return 1
     if get(K_KIND)==2:
-        if get(K_IDLE)>220:return 1
+        if get(K_IDLE)>900:return 1
     return 0
 def draw_board():
     sh=shake_x()
@@ -1638,8 +1661,8 @@ def draw_board():
             if hidden(x,y)==0:
                 px0=OX+x*16+sh
                 py0=OY+y*16-fall(x,y)
-                if (get(K_ANIM)==3)&marked(x,y)&((get(K_ANIMT)&1)==0):rect(px0,py0,16,16,10)
-                else:draw_gem(x,y,px0,py0,0)
+                draw_gem(x,y,px0,py0,0)
+                if (get(K_ANIM)==3)&marked(x,y):box(px0,py0,6)
             x=x+1
         y=y-1
     if get(K_ANIM)==1:
@@ -1703,7 +1726,7 @@ def draw_hud():
             number(146,y,get(K_PROG),8)
             glyph(170,y,47,6,1)
             number(178,y,get(K_GOAL),6)
-    if get(K_POP)>0:number(get(K_POPX),get(K_POPY)-(46-get(K_POP)),get(K_POPV),10)
+    if get(K_POP)>0:number(get(K_POPX),get(K_POPY)-(12-get(K_POP)),get(K_POPV),6)
     if get(K_LVF)>10:
         panel(36,64,96,28)
         label(48,74,L_LV,10,2)
