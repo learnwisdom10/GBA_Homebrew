@@ -90,6 +90,8 @@ HIT_Y=927
 EXIT_X=928
 PENDING_BEST=929
 RIDGE=930
+LAST_CUE=931
+CUE_GATE=932
 ROLE_BASE=200
 L_OFF=234
 L_SHORT=235
@@ -117,6 +119,7 @@ L_PRACOVER=260
 L_RANGEAIM=261
 L_RANGEFIRE=262
 L_MODEHINT=263
+L_P1WINS=267
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -372,10 +375,14 @@ def music():
         a=rh(addr)
         b=rh(addr+2)
         if a:
-            wh(IO+98,25216)
+            env=25216
+            if get(59)>0:env=0x3280
+            wh(IO+98,env)
             wh(IO+100,32768+a)
         if b:
-            wh(IO+104,29504)
+            env=29504
+            if get(59)>0:env=0x4340
+            wh(IO+104,env)
             wh(IO+108,32768+b)
         setv(30,(pos+1)&63)
     tick=tick+1
@@ -392,6 +399,9 @@ def stopsfx():
     setv(59,0)
 def sfx(id):
     if get(28)==0:return 0
+    if (id==get(LAST_CUE))&(get(CUE_GATE)>0):return 0
+    setv(LAST_CUE,id)
+    setv(CUE_GATE,5)
     wh(IO+198,0)
     rec=ART+57344+(id<<3)
     off=rw(rec)
@@ -408,6 +418,7 @@ def sfx(id):
     wh(IO+258,128)
     setv(59,divide(length*60,8192)+1)
 def sfx_tick():
+    if get(CUE_GATE)>0:setv(CUE_GATE,get(CUE_GATE)-1)
     if get(59)<=0:return 0
     setv(59,get(59)-1)
     if get(59)==0:
@@ -465,6 +476,7 @@ def update_particles():
         base=140+(i*6)
         life=get(base+4)
         if life>0:
+            if get(0)==1:setv(75,1)
             vx=get(base+2)
             vy=get(base+3)
             setv(base,get(base)+vx)
@@ -1751,19 +1763,32 @@ def panel(x,y,w,h):
 def hud():
     rect(0,0,240,14,0)
     rect(0,13,240,1,3)
-    label(2,3,L_YOU,27,1)
-    number(24,3,get(3),26)
-    label(46,3,L_RND,25,1)
-    number(66,3,get(2),31)
-    glyph(80,3,47,14,1)
-    glyph(88,3,49,25,1)
-    glyph(94,3,48,25,1)
-    foe=L_CPU
-    if get(52)==1:foe=L_P2
-    if get(52)==3:foe=L_RANGE
-    label(108,3,foe,29,1)
-    if get(52)==3:number(148,3,get(85),26)
-    else:number(128,3,get(4),26)
+    player=L_YOU
+    if get(52)==1:player=L_P1
+    if get(52)==3:
+        label(2,3,L_TRIES,25,1)
+        number(38,3,get(86),26)
+        glyph(46,3,47,25,1)
+        glyph(53,3,56,26,1)
+        label(82,3,L_HITS,27,1)
+        number(112,3,get(85),26)
+        glyph(120,3,47,25,1)
+        glyph(127,3,53,26,1)
+    else:
+        label(2,3,player,27,1)
+        number(23,3,get(3),26)
+        label(50,3,L_RND,25,1)
+        number(70,3,get(2),31)
+        glyph(83,3,47,14,1)
+        number(91,3,10,25)
+        if get(52)!=2:
+            foe=L_CPU
+            if get(52)==1:foe=L_P2
+            label(108,3,foe,29,1)
+            number(128,3,get(4),26)
+            start=2
+            if get(1):start=108
+            rect(start,11,17,1,31)
     label(156,3,L_WIND,25,1)
     if get(32)==0:number(190,3,0,25)
     if get(32)!=0:
@@ -1839,15 +1864,14 @@ def playmenu():
     c=27
     if get(45)==3:c=31
     label(22,100,L_PRAC,c,1)
-    label(22,122,L_HOTSEAT,25,1)
-    label(22,136,L_NOLINK,25,1)
+    label(22,128,L_MODEHINT+get(45),26,1)
     label(66,150,L_BACK,25,1)
 def levelmenu():
     rect(0,0,240,160,0)
     label(102,16,L_CPU,31,2)
     label(84,48,L_LRLEVEL,25,1)
     glyph(114,70,48+get(27)+1,31,2)
-    label(60,112,L_SHOPGO,27,1)
+    label(72,112,L_DRAFT,27,1)
     label(66,138,L_BACK,25,1)
 def helpmenu():
     rect(0,0,240,160,0)
@@ -1859,11 +1883,14 @@ def helpmenu():
     label(16,88,L_PLAYHINT,26,1)
     label(16,102,L_ROUNDS,25,1)
     label(16,118,L_MUSHELP,27,1)
-    label(16,132,L_MUSOFF-get(28),26,1)
+    label(16,132,L_SONG,27,1)
+    label(88,132,L_SUNSET+get(39),26,1)
+    label(146,132,L_MUSOFF-get(28),26,1)
     label(66,148,L_BACK,25,1)
 def shop():
     rect(0,0,240,160,0)
     label(4,2,L_SHOP,31,1)
+    label(82,2,L_RIDGES+get(RIDGE),26,1)
     n=get(PICKS)
     number(188,2,n,26)
     glyph(202,2,47,25,1)
@@ -2117,7 +2144,8 @@ def draw(fresh):
             if i==get(100):c=31
             glyph(78+i*16,78,65+get(97+i),c,2)
             i=i+1
-        label(84,120,L_STARTPLAY,27,1)
+        label(68,108,L_EDIT,25,1)
+        label(81,124,L_LETTER,27,1)
         return 0
     if (mode==7)|(mode==8)|(mode==9)|(mode==10):
         rect(0,0,240,160,0)
@@ -2131,7 +2159,7 @@ def draw(fresh):
         dma(LAND,FRAME,9600)
         rect(0,0,240,22,0)
         label(8,3,L_HANDOFF,31,1)
-        who=L_YOU
+        who=L_P1
         if get(1):who=L_P2
         label(128,3,who,26,1)
         if (get(25)&16)==0:label(8,12,L_PRESSA,27,1)
@@ -2165,7 +2193,9 @@ def draw(fresh):
         if w<0:w=0
         desc=L_WDESC+w
         if w==34:desc=141
-        if get(52)==3:desc=L_STAKE
+        if get(52)==3:
+            desc=L_RANGEAIM
+            if get(87):desc=L_RANGEFIRE
         label(4,39,desc,31,1)
         if get(103):
             if trace_fresh():
@@ -2230,32 +2260,38 @@ def draw(fresh):
     elif mode==6:
         panel(12,30,216,116)
         if get(52)==3:
-            label(72,40,L_RANGE,31,2)
-            label(36,72,L_NICE,26,1)
-            number(96,72,get(85),31)
-            label(120,72,L_STAKE,25,1)
-            number(36,92,get(86),26)
-            label(42,112,144,25,1)
+            msg=L_RANGEOVER
+            if get(85)>=5:msg=L_CLEAR
+            label(54,40,msg,31,2)
+            label(38,70,L_HITS,27,1)
+            number(72,70,get(85),26)
+            label(112,70,L_TRIES,25,1)
+            number(150,70,get(86),26)
+        elif get(52)==2:
+            label(42,40,L_PRACOVER,31,2)
+            label(75,70,L_SCORE,27,1)
+            number(117,70,get(3),26)
         else:
             msg=L_DRAW
-            x=66
-            if get(3)>get(4):msg=L_RANGEWON
+            if get(3)>get(4):
+                msg=L_RANGEWON
+                if get(52)==1:msg=L_P1WINS
             if get(3)<get(4):
                 msg=L_CPUWINS
-                x=72
-                if get(52)==1:
-                    msg=L_P2WINS
-                    x=78
-            label(x,38,msg,31,2)
-            label(36,68,L_YOU,27,1)
-            number(60,68,get(3),26)
+                if get(52)==1:msg=L_P2WINS
+            label(68,40,msg,31,2)
+            player=L_YOU
             foe=L_CPU
-            if get(52)==1:foe=L_P2
-            label(112,68,foe,29,1)
-            number(136,68,get(4),26)
-            label(42,95,L_REMATCH,26,1)
-            label(42,111,144,25,1)
-            label(42,127,L_BACK,25,1)
+            if get(52)==1:
+                player=L_P1
+                foe=L_P2
+            label(36,68,player,27,1)
+            number(62,68,get(3),26)
+            label(120,68,foe,29,1)
+            number(146,68,get(4),26)
+        label(42,95,L_REMATCH,26,1)
+        label(42,111,144,25,1)
+        label(42,127,L_TITLEBACK,25,1)
 def main():
     i=0
     while i<32:
