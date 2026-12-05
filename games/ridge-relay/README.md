@@ -1,18 +1,17 @@
 # Ridge Relay
-A single-player and hotseat artillery game for Game Boy Advance, porting the match structure of [Amankumar321/pocket-tanks](https://github.com/Amankumar321/pocket-tanks) onto the Ridge Relay cartridge. Open RidgeRelay.gba in a GBA emulator, or copy it to a compatible GBA flash cartridge.
+A single-player Pocket Tanks cartridge for Game Boy Advance, using the weapons and icons from [Amankumar321/pocket-tanks](https://github.com/Amankumar321/pocket-tanks). Open RidgeRelay.gba in a GBA emulator, or copy it to a compatible GBA flash cartridge.
 
-That web project is a Phaser remake of Pocket Tanks: one player, two players on one machine, online rooms, target practice, and the standard weapon pack. This branch brings the offline parts into the ROM.
+That web project is a Phaser remake of Pocket Tanks. This branch keeps the one-player match and target practice. Two-player, hotseat, and online play are not in this build.
 
 Ported from that repo:
-- Mode select: one player, two-player hotseat, and practice
-- All 30 standard weapons plus Super Star, Earth Mover, Island, and Bouncy Dirt
-- Weapon behaviors for spread shots, homing, skipping, burrowing, dirt, walls, splits, and instant mounds
-- Ten shots a side, wind, and a short move before you fire
-- Shop: each player picks four guns, then the CPU or player two picks theirs
-- Sampled weapon sounds from that project: launch, blasts, homing, napalm, dirt, laser, bounce, and splits
-- Blast rings and a short screen shake that follow the size of the hit
+- One player against the CPU, plus target practice
+- The 30 standard weapons and their 21x21 icons
+- The title wordmark
+- Weapon behaviors for spread shots, homing, skipping, burrowing, dirt, walls, and splits
+- Ten shots a side, wind, a short move, and CPU level 1 to 8
+- Shop: pick four guns from the icon grid, then the CPU takes four others
 
-Not portable to this cartridge: online rooms, accounts, and mouse buttons. There is no link-cable play. "NO LINK PLAY" on the mode screen is that limit. The long background songs from the web build are not included; the two original pulse tracks stay.
+Not in this ROM: two players, link play, name entry, and the long web music. The two original pulse tracks stay. Sampled shots from the web project play on the direct-sound channel.
 
 Reference: https://classic.blitwise.com/ptanksdepot.html
 
@@ -23,20 +22,18 @@ Each side fires once per volley. The higher score after ten volleys wins. Impact
 - Floating score popup
 - Brief screen flash on strong hits
 - Particles, SRAM high score, two music tracks
-- Scout / Ranger / Ace CPU accuracy
+- CPU level 1 to 8
 
 | Control | Where |
 | --- | --- |
-| A or Start | Leave the title for the mode screen |
-| A | One player, fire, add a shop gun, rematch |
-| B | Two players on the mode screen; hold B and press Left or Right to spend move steps |
-| R | Practice on the mode screen; all 34 guns, no opponent |
-| L / R | CPU level, previous or next gun |
-| Left / Right | Aim |
-| Up / Down | Power |
-| Start | Back from modes, or pause |
+| A or Start | Start a one-player match from the title |
+| B | Target practice from the title; hold B and press Left or Right to spend move steps |
+| Arrows | Move the shop cursor; aim and set power in battle |
+| A | Add the highlighted gun, fire, rematch |
+| L / R | CPU level on the title, previous or next gun in battle |
+| Start | Pause |
 | Select | Sound on or off |
-| Right (title or modes) | Swap the music track |
+| Right (title) | Swap the music track |
 
 “Switchback Sunset” and a second track are original eight-bar scores for two GBA pulse channels. Weapon shots are the Pocket Tanks samples, down to 8192 Hz and played on the direct-sound channel. Select still mutes both.
 

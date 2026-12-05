@@ -181,6 +181,35 @@ def terrain():
             wb(LAND+y*240+x,c)
             y=y+1
         x=x+1
+def icon(x,y,id):
+    if (id<0)|(id>29):return 0
+    base=ART+196608+id*441
+    j=0
+    while j<21:
+        i=0
+        row=base+j*21
+        while i<21:
+            c=rb(row+i)
+            if c:px(x+i,y+j,c)
+            i=i+1
+        j=j+1
+def logo(x,y):
+    base=ART+209838
+    j=0
+    while j<40:
+        i=0
+        row=base+j*160
+        while i<160:
+            c=rb(row+i)
+            if c:px(x+i,y+j,c)
+            i=i+1
+        j=j+1
+def owned(w):
+    i=0
+    while i<4:
+        if get(40+i)==w:return 1
+        i=i+1
+    return 0
 def tank(who,angle):
     x=tx(who)
     y=floorat(x)-4
@@ -189,23 +218,20 @@ def tank(who,angle):
     if who:
         c=29
         step=-1
-    rect(x-7,y+1,15,4,21)
-    rect(x-6,y,13,3,c)
-    rect(x-4,y-4,9,5,c)
-    px(x-5,y+3,25)
+    rect(x-9,y+2,19,3,21)
+    rect(x-8,y-1,17,4,c)
+    rect(x-5,y-4,11,4,c)
+    px(x-6,y+3,25)
     px(x-2,y+3,25)
-    px(x+1,y+3,25)
-    px(x+4,y+3,25)
+    px(x+2,y+3,25)
+    px(x+6,y+3,25)
     i=0
-    while i<11:
+    while i<12:
         bx=x+step*((sine(90-angle)*i+64)>>7)
-        by=y-3-((sine(angle)*i+64)>>7)
+        by=y-4-((sine(angle)*i+64)>>7)
         px(bx,by,26)
         if (i&1)==0:px(bx+step,by,26)
         i=i+1
-    px(x-5,y+2,25)
-    px(x,y+2,25)
-    px(x+5,y+2,25)
 def music():
     if get(28)==0:return 0
     tick=get(29)
@@ -395,7 +421,7 @@ def newgame():
     setv(53,0)
     setv(54,0)
     i=0
-    while i<8:
+    while i<4:
         setv(40+i,-1)
         setv(48+i,-1)
         i=i+1
@@ -622,7 +648,7 @@ def cpuplan():
     setv(10,w)
     setv(54,w)
     target=tx(0)
-    err=28-(get(27)*10)
+    err=36-(get(27)*4)
     target=target+((((rand()&31)-16)*err)>>4)
     best=9999
     a=33+(rand()&7)
@@ -639,7 +665,8 @@ def cpuplan():
                 setv(9,p)
             p=p+7
         a=a+12
-    spread=3-get(27)
+    spread=4-(get(27)>>1)
+    if spread<1:spread=1
     setv(9,clamp(get(9)+(((rand()&15)-7)*spread),20,99))
     if (rand()&3)==0:shove(1,8-((rand()&1)<<4))
 def shove(who,d):
@@ -689,9 +716,13 @@ def step(keys,hit):
     mode=get(0)
     if hit&4:toggle()
     if mode==0:
-        if hit&768:setv(27,(get(27)+1)&3)
-        if get(27)==3:setv(27,0)
-        if hit&9:setv(0,8)
+        if hit&768:setv(27,(get(27)+1)&7)
+        if hit&9:
+            setv(52,0)
+            newgame()
+        if hit&2:
+            setv(52,2)
+            newgame()
         if hit&16:setv(39,1-get(39))
         return 0
     if mode==8:
@@ -710,39 +741,37 @@ def step(keys,hit):
         if hit&16:setv(39,1-get(39))
         return 0
     if mode==7:
-        if hit&256:setv(33,get(33)+1)
-        if hit&512:setv(33,get(33)-1)
-        if get(33)<0:setv(33,33)
-        if get(33)>33:setv(33,0)
+        if hit:setv(63,(get(63)+1)&255)
+        if (hit&16)|(hit&256):setv(33,get(33)+1)
+        if (hit&32)|(hit&512):setv(33,get(33)-1)
+        if hit&128:setv(33,get(33)+10)
+        if hit&64:setv(33,get(33)-10)
+        if get(33)<0:setv(33,get(33)+30)
+        if get(33)>29:setv(33,get(33)-30)
         if hit&1:
             base=40
-            if get(53):base=48
             slot=0
             while (slot<4)&(get(base+slot)>=0):slot=slot+1
-            if slot<4:setv(base+slot,get(33))
+            if slot<4:
+                if owned(get(33))==0:setv(base+slot,get(33))
             else:
-                if (get(52)==1)&(get(53)==0):
-                    setv(53,1)
-                    setv(33,0)
-                    i=0
-                    while i<4:
-                        setv(48+i,-1)
-                        i=i+1
-                else:
-                    if get(52)==0:
-                        i=0
-                        while i<4:
-                            w=rand()&63
-                            if w>=34:w=w-34
-                            if w>=34:w=w-34
-                            setv(48+i,w)
-                            i=i+1
-                    setv(44,0)
-                    setv(7,get(40))
-                    setv(10,get(48))
-                    setv(17,24)
-                    setv(1,0)
-                    setv(0,1)
+                i=0
+                while i<4:
+                    w=rand()&63
+                    while w>=30:w=w-30
+                    tries=0
+                    while (tries<12)&(owned(w)|(get(48)==w)|(get(49)==w)|(get(50)==w)|(get(51)==w)):
+                        w=w+1
+                        if w>29:w=0
+                        tries=tries+1
+                    setv(48+i,w)
+                    i=i+1
+                setv(44,0)
+                setv(7,get(40))
+                setv(10,get(48))
+                setv(17,24)
+                setv(1,0)
+                setv(0,1)
         return 0
     if mode==5:
         if hit&8:setv(0,get(26))
@@ -773,8 +802,8 @@ def step(keys,hit):
             w=get(7)
             if hit&256:w=w+1
             if hit&512:w=w-1
-            if w<0:w=33
-            if w>33:w=0
+            if w<0:w=29
+            if w>29:w=0
             setv(7,w)
         else:
             slot=get(44)
@@ -848,78 +877,80 @@ def hud():
         if get(32)<0:glyph(182,3,45,26,1)
         else:glyph(182,3,43,26,1)
         number(190,3,absolute(get(32)),26)
-    rect(0,146,240,14,0)
-    rect(0,146,240,1,3)
+    rect(0,136,240,24,0)
+    rect(0,136,240,1,3)
     who=get(1)
     wpn=get(7+3*who)
     if wpn<0:wpn=0
-    if wpn>33:wpn=0
-    label(2,150,L_WNAME+wpn,31,1)
-    label(86,150,L_ANGLE,25,1)
-    number(120,150,get(5+3*who),26)
-    label(142,150,L_POWER,25,1)
-    number(176,150,get(6+3*who),26)
+    if wpn>29:wpn=0
+    icon(2,138,wpn)
+    label(26,140,L_WNAME+wpn,31,1)
+    label(26,150,L_ANGLE,25,1)
+    number(60,150,get(5+3*who),26)
+    label(96,150,L_POWER,25,1)
+    number(132,150,get(6+3*who),26)
+    glyph(176,150,48+(get(17)>>3),26,1)
 def title():
-    label(54,2,L_RIDGE,26,2)
-    panel(4,18,232,138)
-    label(78,24,L_SOLO,27,1)
-    label(16,36,L_HOWTO,31,1)
-    label(16,48,L_AIMHELP,26,1)
-    label(16,58,L_POWERHELP,26,1)
-    label(16,68,L_GUNHELP,26,1)
-    label(16,78,L_FIREHELP,26,1)
-    label(16,88,L_ROUNDS,25,1)
-    rect(16,100,200,1,3)
-    label(16,106,L_STARTPLAY,27,1)
-    label(16,118,L_LRLEVEL,27,1)
-    label(120,118,L_SCOUT+get(27),31,1)
-    label(16,130,L_RIGHTSONG,27,1)
-    label(120,130,L_SUNSET+get(39),31,1)
-    label(16,142,L_SOUND,27,1)
-    label(64,142,L_MUSOFF-get(28),26,1)
-    label(140,142,L_BEST,25,1)
-    number(168,142,load_high(),26)
-def modes():
-    label(66,4,L_PICK,31,2)
-    panel(8,24,224,120)
-    label(20,32,L_ONE,27,1)
-    label(20,46,L_LRLEVEL,25,1)
-    label(110,46,L_SCOUT+get(27),31,1)
-    label(20,64,L_TWO,27,1)
-    label(20,78,L_HOTSEAT,26,1)
-    label(20,96,L_PRAC,27,1)
-    label(20,110,L_ALLGUNS,26,1)
-    label(20,128,L_NOLINK,25,1)
-    label(20,148,L_BACK,25,1)
+    logo(40,2)
+    label(16,46,L_HOWTO,31,1)
+    label(16,56,L_AIMHELP,26,1)
+    label(16,66,L_POWERHELP,26,1)
+    label(16,76,L_GUNHELP,26,1)
+    label(16,90,L_ONE,27,1)
+    label(16,102,L_PRAC,27,1)
+    label(16,114,L_LRLEVEL,27,1)
+    number(80,114,get(27)+1,31)
+    label(16,128,L_SOUND,27,1)
+    label(56,128,L_MUSOFF-get(28),26,1)
+    label(130,128,L_RIGHTSONG,25,1)
+    label(16,142,L_BEST,25,1)
+    number(48,142,load_high(),26)
 def shop():
-    panel(6,6,228,148)
-    if get(53):label(18,12,L_P2SHOP,31,1)
-    else:label(18,12,L_SHOP,31,1)
-    base=40
-    if get(53):base=48
+    rect(0,0,240,160,0)
+    label(4,2,L_SHOP,31,1)
     n=0
     i=0
     while i<4:
-        if get(base+i)>=0:n=n+1
+        if get(40+i)>=0:n=n+1
         i=i+1
-    glyph(176,12,48+n,26,1)
-    glyph(184,12,47,25,1)
-    glyph(192,12,52,25,1)
-    label(18,26,L_SHOPHINT1,26,1)
-    if n==4:label(18,36,L_SHOPGO,27,1)
-    else:label(18,36,L_SHOPHINT2,27,1)
-    w=get(33)
-    label(18,50,L_WNAME+w,31,2)
-    label(18,70,L_WDESC+w,27,1)
-    label(18,84,L_LOADOUT,25,1)
+    glyph(196,2,48+n,26,1)
+    glyph(204,2,47,25,1)
+    glyph(212,2,52,25,1)
+    id=0
+    while id<30:
+        col=id
+        row=0
+        while col>=10:
+            col=col-10
+            row=row+1
+        x=6+col*23
+        y=14+row*23
+        icon(x,y,id)
+        if owned(id):rect(x+16,y+16,4,4,31)
+        id=id+1
+    sel=get(33)
+    col=sel
+    row=0
+    while col>=10:
+        col=col-10
+        row=row+1
+    x=5+col*23
+    y=13+row*23
+    rect(x,y,23,1,27)
+    rect(x,y+22,23,1,27)
+    rect(x,y,1,22,27)
+    rect(x+22,y,1,22,27)
+    label(4,86,L_WNAME+sel,26,1)
+    label(100,86,L_WDESC+sel,25,1)
+    label(4,98,L_LOADOUT,27,1)
     i=0
     while i<4:
-        y=98+i*12
-        glyph(18,y,49+i,25,1)
-        slot=get(base+i)
-        if slot<0:label(32,y,L_OPEN,25,1)
-        else:label(32,y,L_WNAME+slot,26,1)
+        slot=get(40+i)
+        if slot>=0:icon(84+i*24,96,slot)
         i=i+1
+    if n==4:label(4,122,L_SHOPGO,31,1)
+    else:label(4,122,L_SHOPHINT2,27,1)
+    label(4,134,L_SHOPHINT1,25,1)
 def draw_ghost():
     if get(0)!=1:return 0
     who=get(1)
@@ -958,7 +989,6 @@ def draw(fresh):
     if (mode==0)|(mode==7)|(mode==8):
         dma(LAND,FRAME,9600)
         if mode==0:title()
-        elif mode==8:modes()
         else:shop()
         return 0
     if fresh:
@@ -1082,7 +1112,7 @@ def main():
     setv(56,32)
     setv(57,208)
     wh(IO,0x0484)
-    dma(ART,0x05000000,16)
+    dma(ART+192512,0x05000000,128)
     wh(IO+132,128)
     wh(IO+128,0xff77)
     wh(IO+130,2)
@@ -1112,8 +1142,9 @@ def main():
             who=get(1)
             key=key+(get(5+who*3)<<6)+(get(6+who*3)<<13)+(get(7+who*3)<<20)+get(56+who)+(get(17)<<2)
         if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
+        if mode==7:key=key+((get(63)&255)<<8)
         fresh=key!=previous
-        redraw=fresh|(mode==0)|(mode==3)|(mode==4)|(mode==7)|(mode==8)|(get(34)>0)|(get(35)>0)
+        redraw=fresh|(mode==3)|(mode==4)|(get(34)>0)|(get(35)>0)
         if redraw:
             draw(fresh)
             dst=0x0600a000

@@ -2,7 +2,7 @@
 from PIL import Image,ImageDraw,ImageFont
 import math,random,struct
 palette=['080e21','111d37','223752','334969','465779','645773','845c70','a36c70','cc846e','efab79','ffd397','fff0bb','24394b','365062','45657a','547a82','2c4c4a','3e6956','64916a','90b476','bcd485','131d32','253245','39484d','52615b','719076','e8efdc','73e3cd','38acac','e99777','de605c','ffdc74']
-labels=['RIDGE RELAY','SOLO ARTILLERY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A OR START  MODES','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES SOUND','A OR START','RANGE WON','CPU WINS','DRAW GAME','WEAPON SHOP','L R CYCLES 34 GUNS','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','A ONE PLAYER','B TWO PLAYERS','R PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','DRILLS DOWN','CURVES TOWARD FOE','THREE TRACERS','DIGS THEN BLOWS','DROPS A DIRT PILE','SPLITS IN THE AIR','BLASTS ALONG GROUND','TINY HIT BIG SCORE','BUILDS A WALL','THROWS DIRT CLUMPS','BLASTS IN A LINE','WIDE BURN CRATER','FIVE SMALL STONES','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES ONCE','EXTRA LINKED BLASTS','SPLITS ON IMPACT','POPS INTO SPARKS','STRONG HOMING','BIG DIRT CLUMP','FIVE FAST SHOTS','HUGE DIRT MOUND','BREAKS ON IMPACT','FLIES LOW AND LONG','SPLITS IN TWO','WIDER DIRT MOUND','BUILDS AN ISLAND','DIRT THAT BOUNCES','P2','P2 WINS']
+labels=['RIDGE RELAY','SOLO ARTILLERY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A OR START  MODES','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES SOUND','A OR START','RANGE WON','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','A ONE PLAYER','B TWO PLAYERS','B TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','DRILLS DOWN','CURVES TOWARD FOE','THREE TRACERS','DIGS THEN BLOWS','DROPS A DIRT PILE','SPLITS IN THE AIR','BLASTS ALONG GROUND','TINY HIT BIG SCORE','BUILDS A WALL','THROWS DIRT CLUMPS','BLASTS IN A LINE','WIDE BURN CRATER','FIVE SMALL STONES','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES ONCE','EXTRA LINKED BLASTS','SPLITS ON IMPACT','POPS INTO SPARKS','STRONG HOMING','BIG DIRT CLUMP','FIVE FAST SHOTS','HUGE DIRT MOUND','BREAKS ON IMPACT','FLIES LOW AND LONG','SPLITS IN TWO','WIDER DIRT MOUND','BUILDS AN ISLAND','DIRT THAT BOUNCES','P2','P2 WINS']
 # behavior, radius, count, homing, dig, build, color, score bonus
 # Behaviors follow the Amankumar321/pocket-tanks standard pack plus four extra guns.
 guns=[
@@ -63,6 +63,68 @@ def assets():
     raw=bytes(v for row in guns for v in row)
     if len(raw)!=34*8:raise SystemExit('gun table')
     put(0xB800,raw)
+    # Standard-pack weapon icons (21x21) and the title wordmark.
+    # Near-black is index 0 so it drops out. Other colors live at palette 32+.
+    import os
+    from PIL import Image as PILImage
+    icon_names=['Single_Shot','Big_Shot','3_Shot','5_Shot','Jackhammer','Heatseeker','Tracer','Pile_Driver','Dirt_Mover','Crazy_Ivan','Spider','Sniper_Rifle','Magic_Wall','Dirt_Slinger','Zapper','Napalm','Hail_Storm','Ground_Hog','Worm','Homing_Worm','Skipper','Chain_Reaction','Pineapple','Firecracker','Homing_Missile','Dirtball','Tommy_Gun','Mountain_Mover','Scatter_Shot','Cruiser']
+    icon_root='/tmp/pocket-tanks/client/public/assets/images/logos/standard'
+    def is_bg(rgb):
+        return rgb[0]<16 and rgb[1]<16 and rgb[2]<16
+    icons=[]
+    samples=[]
+    for name in icon_names:
+        im=PILImage.open(os.path.join(icon_root,name+'.webp')).convert('RGB')
+        if im.size!=(21,21):im=im.resize((21,21), PILImage.NEAREST)
+        icons.append(im)
+        for p in im.getdata():
+            if not is_bg(p):samples.append(p)
+    logo=PILImage.open('/tmp/pocket-tanks/client/public/assets/images/logo.png').convert('RGB')
+    px=logo.load();w0,h0=logo.size
+    x0,y0,x1,y1=w0,h0,0,0
+    for yy in range(h0):
+        for xx in range(w0):
+            if not is_bg(px[xx,yy]):
+                if xx<x0:x0=xx
+                if yy<y0:y0=yy
+                if xx>x1:x1=xx
+                if yy>y1:y1=yy
+    logo=logo.crop((x0,y0,x1+1,y1+1)).resize((160,40), PILImage.LANCZOS)
+    for p in logo.getdata():
+        if not is_bg(p):samples.append(p)
+    sw=128
+    sh=(len(samples)+sw-1)//sw
+    sheet=PILImage.new('RGB',(sw,sh))
+    sheet.putdata(samples+[(0,0,0)]*(sw*sh-len(samples)))
+    reduced=sheet.quantize(colors=192, method=PILImage.FASTOCTREE).convert('RGB')
+    used=[]
+    seen=set()
+    for p in reduced.getdata():
+        if p not in seen and not is_bg(p):
+            seen.add(p); used.append(p)
+        if len(used)==192:break
+    def classify(rgb):
+        if is_bg(rgb):return 0
+        r,g,b=rgb
+        best=0; bd=1<<30
+        for i,c in enumerate(used):
+            d=(r-c[0])*(r-c[0])+(g-c[1])*(g-c[1])+(b-c[2])*(b-c[2])
+            if d<bd:
+                bd=d; best=i
+                if d==0:break
+        return 32+best
+    icon_bytes=bytearray()
+    for im in icons:
+        for p in im.getdata():icon_bytes.append(classify(p))
+    logo_bytes=bytearray(classify(p) for p in logo.getdata())
+    put(0x30000,icon_bytes)
+    put(0x30000+len(icon_bytes),logo_bytes)
+    pal=bytearray(512)
+    for i,c in enumerate(palette):
+        pal[i*2:i*2+2]=struct.pack('<H',(int(c[:2],16)>>3)|((int(c[2:4],16)>>3)<<5)|((int(c[4:],16)>>3)<<10))
+    for i,c in enumerate(used):
+        pal[(32+i)*2:(32+i)*2+2]=struct.pack('<H',(c[0]>>3)|((c[1]>>3)<<5)|((c[2]>>3)<<10))
+    put(0x2F000,pal)
     # Pocket Tanks weapon samples, 8192 Hz signed 8-bit, played by DMA on FIFO A.
     import os,wave,subprocess
     root='/tmp/pocket-tanks/client/public/assets/sounds/others'
@@ -111,4 +173,4 @@ def assets():
     table=b''.join(struct.pack('<II',off,ln) for off,ln in entries)
     put(0xE000,table)
     put(0xE000+len(table),blob)
-    return b[:cursor]
+    return bytes(b)
