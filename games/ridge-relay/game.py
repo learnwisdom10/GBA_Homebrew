@@ -1,11 +1,13 @@
 # Fixed-point simulation, native-resolution indexed graphics and PSG music.
-# Each integer is signed 32-bit. The build script lowers this subset to ARM.
-# Features: Weapon Shop, Wind, Heatseeker, Napalm, score popups, screen flash, visual polish.
+# Memory-efficient: reuses state slots, minimal extra RAM, simple SRAM high scores.
+# Features: Weapon Shop, Wind, Heatseeker, Napalm, score popups, screen flash,
+# aim ghost, particle variety, SRAM high scores, two music tracks, difficulty levels.
 IO=67108864
 ART=134283264
 FRAME=33554432
 LAND=33592832
 S=33632000
+SRAM=234881024  # 0x0E000000
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -149,7 +151,9 @@ def music():
     tick=get(29)
     if tick==0:
         pos=get(30)
-        addr=ART+45056+pos*4
+        base=45056
+        if get(39):base=46080  # second track offset
+        addr=ART+base+pos*4
         a=rh(addr)
         b=rh(addr+2)
         if a:
@@ -170,6 +174,15 @@ def toggle():
     setv(28,1-get(28))
     if get(28):wh(IO+128,0xff77)
     else:wh(IO+128,0x8877)
+def load_high():
+    # Simple SRAM high score (4 bytes score + 1 byte check)
+    s=rb(SRAM)
+    if s==0xAA:return rb(SRAM+1)+(rb(SRAM+2)<<8)
+    return 0
+def save_high(sc):
+    wb(SRAM,0xAA)
+    wb(SRAM+1,sc&255)
+    wb(SRAM+2,(sc>>8)&255)
 def newgame():
     terrain()
     setv(32,(rand()&31)-15)
@@ -190,11 +203,12 @@ def newgame():
     setv(25,0)
     setv(26,0)
     setv(33,0)
-    setv(34,0)  # flash timer
-    setv(35,0)  # popup timer
-    setv(36,0)  # popup value
-    setv(37,0)  # popup x
-    setv(38,0)  # popup y
+    setv(34,0)
+    setv(35,0)
+    setv(36,0)
+    setv(37,0)
+    setv(38,0)
+    setv(39,0)  # music track
     i=0
     while i<8:
         setv(40+i,-1)
@@ -277,13 +291,13 @@ def resolve(out):
         blast(x,y,r,w==5)
         setv(3+get(1),get(3+get(1))+points)
         setv(22,points)
-        # Score popup
         setv(35,40)
         setv(36,points)
         setv(37,x-8)
         setv(38,y-10)
-        # Screen flash on strong hits
         if points>=20:setv(34,8)
+        # Check high score
+        if get(3)>load_high():save_high(get(3))
     noise(1)
     setv(0,4)
     setv(18,39)
@@ -292,7 +306,7 @@ def cpuplan():
     if w<0:w=0
     setv(10,w)
     target=tx(0)
-    err=20-(get(27)*9)
+    err=28-(get(27)*10)  # difficulty affects error
     target=target+((((rand()&31)-16)*err)>>4)
     best=9999
     a=33+(rand()&7)
@@ -309,7 +323,7 @@ def cpuplan():
                 setv(9,p)
             p=p+5
         a=a+10
-    spread=2-get(27)
+    spread=3-get(27)
     setv(9,clamp(get(9)+(((rand()&15)-7)*spread),20,99))
 def fire():
     who=get(1)
@@ -324,6 +338,8 @@ def step(keys,hit):
         if hit&768:setv(27,(get(27)+1)&3)
         if get(27)==3:setv(27,0)
         if hit&9:newgame()
+        # Toggle music track on title
+        if hit&16:setv(39,1-get(39))
         return 0
     if mode==7:
         if hit&768:setv(33,(get(33)+1)&7)
@@ -379,8 +395,7 @@ def step(keys,hit):
                 setv(2,get(2)+1)
                 setv(1,0)
                 setv(0,1)
-                if (rand()&3)==0:setv(32,clamp(get(32)+((rand()&7)-3),-20,20))
-    # Timers
+                if (rand()&3)==0:setv(32,clamp(get(32)+((rand()&7)-3),-25,25))
     if get(34)>0:setv(34,get(34)-1)
     if get(35)>0:
         setv(35,get(35)-1)
@@ -401,7 +416,6 @@ def hud():
     glyph(134,3,56,25,1)
     label(176,3,8,29,1)
     number(200,3,get(4),26)
-    # Wind
     if get(32)!=0:
         label(140,3,42,25,1)
         number(170,3,absolute(get(32)),26)
@@ -424,6 +438,9 @@ def title():
     label(24,122,3,25,1)
     label(135,122,4+get(27),31,1)
     label(24,135,24,25,1)
+    # High score
+    label(24,155,43,25,1)
+    number(90,155,load_high(),26)
 def shop():
     panel(12,21,216,118)
     label(24,30,40,27,1)
@@ -433,6 +450,29 @@ def shop():
     while i<4:
         if get(40+i)>=0:label(24+i*40,90,11+get(40+i),26,1)
         i=i+1
+def draw_ghost():
+    # Simple aim ghost: sample a few points of the current trajectory
+    if get(0)!=1:return 0
+    who=0
+    a=get(5)
+    p=get(6)
+    # Temporary simulation without side effects
+    ox=get(11)
+    oy=get(12)
+    ovx=get(13)
+    ovy=get(14)
+    launch(who,a,p)
+    i=0
+    while i<18:
+        advance(who,get(7))
+        ix=get(11)>>8
+        iy=get(12)>>8
+        if (i&2)==0:px(ix,iy,14)
+        i=i+1
+    setv(11,ox)
+    setv(12,oy)
+    setv(13,ovx)
+    setv(14,ovy)
 def draw(fresh):
     mode=get(0)
     if fresh:
@@ -450,12 +490,12 @@ def draw(fresh):
         tank(1,get(8))
         hud()
         if (mode==3)|(mode==4):dma(FRAME,33633024,9600)
-    # Screen flash overlay
     if get(34)>0:
         c=31
         if (get(34)&1)==0:c=9
         rect(0,0,240,160,c)
     if mode==1:
+        draw_ghost()
         marker=get(24)
         if (marker>=0)&(marker<240):
             top=floorat(marker)-2
@@ -483,23 +523,24 @@ def draw(fresh):
         if (get(18)>22)&(x>=0)&(x<240):
             k=1+((39-get(18))>>1)
             i=0
-            while i<12:
+            while i<14:
                 a=(i&1)*2-1
                 b=((i>>1)&1)*2-1
-                px(x+k*a,y+(k*b>>1),31)
-                px(x+(k*a>>1),y+k*b,9)
-                px(x+k*a+1,y+k*b,10)
+                c=31
+                if (i&3)==0:c=9
+                if (i&3)==1:c=10
+                px(x+k*a,y+(k*b>>1),c)
+                px(x+(k*a>>1),y+k*b,c)
                 i=i+1
         if get(22)>0:
             label(4,18,33,26,1)
             number(49,18,get(22),31)
         else:label(4,18,36,25,1)
-    # Score popup
     if get(35)>0:
         c=31
         if get(35)<15:c=26
         number(get(37),get(38),get(36),c)
-        glyph(get(37)-6,get(38),43,c,1)  # + sign
+        glyph(get(37)-6,get(38),43,c,1)
     elif mode==5:
         panel(44,37,152,83)
         label(61,46,22,31,2)
@@ -528,6 +569,7 @@ def main():
     setv(32,0)
     setv(34,0)
     setv(35,0)
+    setv(39,0)
     wh(IO,0x0484)
     dma(ART,0x05000000,16)
     wh(IO+132,128)
@@ -546,7 +588,7 @@ def main():
         step(keys,hit)
         music()
         mode=get(0)
-        key=mode+(get(27)<<3)+(get(28)<<5)
+        key=mode+(get(27)<<3)+(get(28)<<5)+(get(39)<<7)
         if mode==1:key=key+(get(5)<<6)+(get(6)<<13)+(get(7)<<20)
         if mode==2:key=key+(get(8)<<6)+(get(9)<<13)+(get(10)<<20)
         fresh=key!=previous
