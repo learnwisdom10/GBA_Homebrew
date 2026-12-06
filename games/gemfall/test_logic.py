@@ -68,10 +68,11 @@ def check(name, cond):
 
 
 def wipe():
-    for i in range(game.K_INPUT + (game.INPUT_MASK + 1) * 2):
+    for i in range(game.K_STATE_END):
         game.setv(i, 0)
     game.setv(game.K_RNG, 99)
-    game.setv(game.K_SND, 0)
+    game.setv(game.K_SND, 1)
+    game.setv(game.K_AUTO_HINT, 1)
     game.setv(game.K_QID, -1)
     game.setv(game.K_KIND, 0)
     game.setv(game.K_CHAIN, 1)
@@ -325,6 +326,47 @@ game.advance_clock(50)
 game.input_play(8, 8, 0)
 game.advance_clock(600)
 check("paused time does not count toward a hint", game.get(game.K_HINT_WAIT) == 50)
+
+wipe()
+game.start_run(3, 4)
+# Gold Mine retains Vault's original quest ID, seed, and layout.
+route = ((6, 3, 7, 3), (2, 3, 3, 3), (4, 3, 4, 4), (6, 3, 7, 3),
+         (5, 4, 5, 5), (6, 3, 6, 4), (7, 4, 7, 5), (5, 6, 5, 7))
+for move in route:
+    check(f"Gold Mine accepts swap {move}", game.begin_swap(*move) == 1)
+    for _ in range(500):
+        game.update_play(0, 0)
+        if not (game.get(game.K_ANIM) or game.get(game.K_PHASE)):
+            break
+check("Gold Mine clears with twenty moves left",
+      game.get(game.K_REASON) == 1 and game.get(game.K_PROG) == 5 and game.get(game.K_MOVES) == 20)
+check("Gold Mine keeps the original quest achievement bit", game.get(game.K_QMASK) == 16)
+check("a victory starts a timed celebration", game.get(game.K_VICTORY) > game.get(game.K_CLOCK))
+
+wipe()
+game.start_run(0, -1)
+for level in (2, 3):
+    game.setv(game.K_SCORE, game.get(game.K_BASE) + game.get(game.K_GOAL))
+    game.level_check()
+    check(f"Classic reaches level {level}", game.get(game.K_LEVEL) == level)
+check("Classic adds a playable ice patch on level three",
+      game.get(game.K_ICE_LEVEL) and game.count_ice() == 3 and game.has_move())
+
+wipe()
+game.start_run(1, -1)
+game.open_settings(4)
+game.update_settings(1)
+game.update_settings(128)
+game.update_settings(1)
+game.update_settings(2)
+check("settings returns to pause and toggles both options",
+      game.get(game.K_MODE) == 4 and not game.get(game.K_SND) and not game.get(game.K_AUTO_HINT))
+game.update_pause(1)
+game.advance_clock(game.HINT_DELAY)
+check("disabling automatic hints preserves the manual hint",
+      not game.show_hint() and game.input_play(256, 256, 0) and game.show_hint())
+game.sfx(2)
+check("disabling effects suppresses new effects", not game.get(game.K_SFK))
 
 print("fails", fails)
 raise SystemExit(fails)

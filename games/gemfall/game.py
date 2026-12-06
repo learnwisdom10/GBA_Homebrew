@@ -13,7 +13,7 @@ S=33652736
 SRAM=234881024
 GEM=134299648
 LAB=134293504
-MUS=134296576
+MUS=134296832
 SFX=134297088
 TITLEBG=134316032
 PLAYBG=134356992
@@ -97,6 +97,14 @@ K_INPUT_READ=74
 K_INPUT_WRITE=75
 K_HINT_WAIT=76
 K_HINT_VALID=77
+K_AUTO_HINT=78
+K_SETTINGS_ROW=79
+K_PREV_BEST=864
+K_BEST_CHAIN=865
+K_VICTORY=866
+K_ICE_LEVEL=867
+K_SETTINGS_RETURN=868
+K_STATE_END=869
 K_B=80
 K_O=160
 K_M=240
@@ -170,7 +178,7 @@ L_FREE=73
 L_MADE=74
 L_HOME=75
 L_SPEC=76
-L_TRY=78
+L_TOGGLE=78
 L_FRENZY=79
 L_WILD=80
 L_DPAD_SWAP=81
@@ -186,6 +194,16 @@ L_ICE_HELP=90
 L_HINT_KEY=91
 L_HINT_HELP=92
 L_HINT_SWAP=93
+L_SETTINGS=94
+L_EFFECTS=95
+L_AUTO_HINTS=96
+L_ON=97
+L_OFF=98
+L_PREV_BEST=99
+L_BEST_CHAIN=100
+L_ICE_LEFT=101
+L_ICE_LEVEL=102
+L_PAUSE_SETTINGS=103
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -764,6 +782,7 @@ def tally(extra):
         y=y+1
     bonus=creation_bonus()
     mult=get(K_CHAIN)
+    if mult>get(K_BEST_CHAIN):setv(K_BEST_CHAIN,mult)
     if mult<1:mult=1
     if (get(K_KIND)==1)|(get(K_KIND)==4):
         extra_m=get(K_MULT)
@@ -1067,27 +1086,38 @@ def write32(o,v):
     wb(SRAM+o+3,(v>>24)&255)
 def save_sram():
     wb(SRAM,165)
-    wb(SRAM+1,2)
+    wb(SRAM+1,3)
     write32(2,get(K_BC))
     write32(6,get(K_BB))
     write32(10,get(K_BZ))
     write32(14,get(K_QMASK))
     write32(18,get(K_BF))
     wb(SRAM+22,get(K_BGM))
+    wb(SRAM+23,get(K_SND))
+    wb(SRAM+24,get(K_AUTO_HINT))
 def load_sram():
     if rb(SRAM)!=165:return 0
     v=rb(SRAM+1)
     if v==0:return 0
-    if v>2:return 0
+    if v>3:return 0
     setv(K_BC,read32(2))
     setv(K_BB,read32(6))
     setv(K_BZ,read32(10))
     setv(K_QMASK,read32(14))
-    if v==2:setv(K_BF,read32(18))
+    if v>=2:setv(K_BF,read32(18))
     b=rb(SRAM+22)
     if b==0:setv(K_BGM,0)
     else:setv(K_BGM,1)
+    if v>=3:
+        setv(K_SND,rb(SRAM+23)!=0)
+        setv(K_AUTO_HINT,rb(SRAM+24)!=0)
     return 1
+def best_score(kind):
+    if kind==0:return get(K_BC)
+    if kind==1:return get(K_BB)
+    if kind==2:return get(K_BZ)
+    if kind==4:return get(K_BF)
+    return 0
 def consider_best():
     k=get(K_KIND)
     s=get(K_SCORE)
@@ -1112,6 +1142,7 @@ def consider_best():
         setv(K_NEW,1)
         save_sram()
 def sfx(kind):
+    if get(K_SND)==0:return 0
     setv(K_SFK,kind)
     setv(K_SFS,0)
     setv(K_SFW,0)
@@ -1154,8 +1185,20 @@ def end_game(reason):
         q=get(K_QID)
         setv(K_QMASK,get(K_QMASK)|(1<<q))
         save_sram()
-    if reason==1:sfx(11)
+    if (reason==1)|((get(K_NEW)!=0)&(get(K_KIND)!=3)):
+        setv(K_VICTORY,get(K_CLOCK)+90)
+        sfx(11)
     else:sfx(12)
+def ice_patch():
+    # Ice overlays existing gems without creating or removing any legal swap.
+    patch=divide(get(K_LEVEL),3)-1
+    y=1+mod(patch,5)
+    x=2+mod(patch,3)
+    stop=x+3
+    while x<stop:
+        if over(x,y)==0:setover(x,y,1)
+        x=x+1
+    setv(K_ICE_LEVEL,1)
 def level_check():
     guard=0
     while (guard<6)&(get(K_SCORE)-get(K_BASE)>=get(K_GOAL)):
@@ -1163,6 +1206,8 @@ def level_check():
         setv(K_LEVEL,get(K_LEVEL)+1)
         retarget()
         setv(K_LVF,50)
+        setv(K_ICE_LEVEL,0)
+        if mod(get(K_LEVEL),3)==0:ice_patch()
         sfx(10)
         guard=guard+1
 def settle():
@@ -1515,12 +1560,12 @@ def input_play(keys,hit,direction_changed):
 def update_title(hit):
     if hit&64:
         m=get(K_MENU)-1
-        if m<0:m=5
+        if m<0:m=6
         setv(K_MENU,m)
         sfx(1)
     elif hit&128:
         m=get(K_MENU)+1
-        if m>5:m=0
+        if m>6:m=0
         setv(K_MENU,m)
         sfx(1)
     if (hit&1)|(hit&8):
@@ -1534,6 +1579,7 @@ def update_title(hit):
         if m==5:
             setv(K_MODE,1)
             setv(K_HELP,0)
+        if m==6:open_settings(0)
     if hit&4:toggle_music()
 def update_help(hit):
     if (hit&2)|(hit&8):setv(K_MODE,0)
@@ -1573,7 +1619,27 @@ def update_quest_intro(hit):
         sfx(2)
         setv(K_MODE,3)
     if hit&4:toggle_music()
+def open_settings(source):
+    setv(K_SETTINGS_RETURN,source)
+    setv(K_SETTINGS_ROW,0)
+    setv(K_MODE,7)
+def update_settings(hit):
+    if hit&2:
+        setv(K_MODE,get(K_SETTINGS_RETURN))
+        return 0
+    if hit&192:setv(K_SETTINGS_ROW,get(K_SETTINGS_ROW)^1)
+    if hit&49:
+        if get(K_SETTINGS_ROW)==0:
+            setv(K_SND,get(K_SND)^1)
+            setv(K_SFK,0)
+        else:setv(K_AUTO_HINT,get(K_AUTO_HINT)^1)
+        save_sram()
+    if hit&4:toggle_music()
+    return 1
 def update_pause(hit):
+    if hit&256:
+        open_settings(4)
+        return 0
     if hit&2:
         consider_best()
         leave_run()
@@ -1608,6 +1674,7 @@ def read_input(frame):
         elif mode==4:update_pause(hit)
         elif mode==5:update_over(hit)
         elif mode==6:update_quest_intro(hit)
+        elif mode==7:update_settings(hit)
         elif mode==2:update_quest(hit)
         elif mode==1:update_help(hit)
         else:update_title(hit)
@@ -1617,6 +1684,10 @@ def start_run(kind,q):
     setv(K_KIND,kind)
     setv(K_QID,q)
     setv(K_SCORE,0)
+    setv(K_PREV_BEST,best_score(kind))
+    setv(K_BEST_CHAIN,0)
+    setv(K_VICTORY,0)
+    setv(K_ICE_LEVEL,0)
     setv(K_LEVEL,1)
     setv(K_BASE,0)
     setv(K_CHAIN,1)
@@ -1870,7 +1941,7 @@ def show_hint():
     if get(K_HINT_VALID)==0:return 0
     if (get(K_ANIM)!=0)|(get(K_PHASE)!=0):return 0
     if get(K_SEL):return 0
-    return (get(K_HINT)>0)|(get(K_HINT_WAIT)>=HINT_DELAY)
+    return (get(K_HINT)>0)|((get(K_AUTO_HINT)!=0)&(get(K_HINT_WAIT)>=HINT_DELAY))
 def draw_hint(sh):
     x=OX+get(K_H1X)*GS+sh
     y=OY+get(K_H1Y)*GS
@@ -1972,8 +2043,15 @@ def draw_hud():
         y=y+12
     if timed():
         label(x,y,L_TIME,6,1)
-        show_time(x+32,y,get(K_TIME),7)
+        left=get(K_TIME)
+        timer_color=7
+        if left<=10:timer_color=9
+        show_time(x+32,y,left,timer_color)
         y=y+12
+        if left<=10:
+            remaining=(left-1)*SECOND_UNITS+SECOND_UNITS-get(K_SUB)
+            bar(x,y,70,remaining,10*SECOND_UNITS,9)
+            y=y+8
     if get(K_MOVES)>=0:
         label(x,y,L_MOVES,6,1)
         number(x+36,y,get(K_MOVES),5)
@@ -1994,9 +2072,10 @@ def draw_hud():
             col=10
         number(get(K_POPX),get(K_POPY)-(span-get(K_POP)),get(K_POPV),col)
     if get(K_LVF)>10:
-        panel(28,60,104,28)
-        label(40,68,L_LV,10,2)
-        number(88,72,get(K_LEVEL),7)
+        panel(24,57,112,44)
+        label(40,64,L_LV,10,2)
+        number(85,69,get(K_LEVEL),7)
+        if get(K_ICE_LEVEL):label(45,85,L_ICE_LEVEL,6,1)
     if get(K_NOMV)>0:
         panel(16,66,128,22)
         label(28,72,L_SHUFFLE,10,1)
@@ -2042,12 +2121,14 @@ def draw_title():
     label(40,108,L_ZEN,5,1)
     label(40,118,L_QUESTS,5,1)
     label(40,128,L_HOW,5,1)
+    label(40,138,L_SETTINGS,5,1)
     if m==0:label(40,78,L_CLASSIC,10,1)
     if m==1:label(40,88,L_BLITZ,10,1)
     if m==2:label(40,98,L_FRENZY,7,1)
     if m==3:label(40,108,L_ZEN,10,1)
     if m==4:label(40,118,L_QUESTS,10,1)
     if m==5:label(40,128,L_HOW,10,1)
+    if m==6:label(40,138,L_SETTINGS,10,1)
     if m==0:label(136,86,L_CLIMB,6,1)
     if m==1:label(136,86,L_ONEMIN,6,1)
     if m==2:label(136,86,L_WILD,10,1)
@@ -2129,25 +2210,80 @@ def draw_pause():
     label(70,78,L_RESUME,5,1)
     glyph(58,96,66,6,1)
     label(70,96,L_QUIT,6,1)
+    label(58,113,L_PAUSE_SETTINGS,6,1)
+def draw_settings():
+    dma(TITLEBG,FRAME,9600)
+    panel(24,24,192,112)
+    label(40,37,L_SETTINGS,10,2)
+    row=get(K_SETTINGS_ROW)
+    rect(34,63+row*19,172,13,3)
+    label(43,66,L_EFFECTS,5,1)
+    label(43,85,L_AUTO_HINTS,5,1)
+    fx=L_OFF
+    hints=L_OFF
+    if get(K_SND):fx=L_ON
+    if get(K_AUTO_HINT):hints=L_ON
+    label(168,66,fx,10,1)
+    label(168,85,hints,10,1)
+    glyph(40,112,65,8,1)
+    label(52,112,L_TOGGLE,8,1)
+    glyph(120,112,66,6,1)
+    label(132,112,L_BACK,6,1)
+def victory_sparks(x,y,t):
+    i=0
+    while i<20:
+        px0=x+mod(i*47+divide(t,3)*((i&3)+1),212)
+        py0=y+mod(i*29+t*((i&1)+1),132)
+        c=10
+        if i&1:c=8
+        if i&2:c=7
+        rect(px0-2,py0,5,1,c)
+        rect(px0,py0-2,1,5,c)
+        i=i+1
 def draw_over():
     dma(PLAYBG,FRAME,9600)
-    panel(28,28,184,108)
+    remain=get(K_VICTORY)-get(K_CLOCK)
+    if get(K_VICTORY):draw_board()
+    if remain>0:victory_sparks(14,14,90-remain)
+    panel(26,23,188,114)
+    if remain>0:
+        sweep=30+divide((90-remain)*156,90)
+        rect(sweep,23,24,1,10)
+        rect(216-sweep,136,24,1,10)
     reason=get(K_REASON)
-    if reason==1:label(70,38,L_CLEARED,10,2)
-    elif reason==3:label(64,38,L_TIMEUP,10,2)
-    elif reason==4:label(64,38,L_ESCAPED,9,2)
-    elif reason==2:label(40,38,L_OUT,9,1)
-    else:label(70,38,L_FAILED,9,2)
-    label(48,68,L_SCORE,6,1)
-    number(90,68,get(K_SCORE),10)
-    if get(K_NEW):label(48,84,L_NEWBEST,10,1)
-    label(40,112,L_RETRY,5,1)
+    if reason==1:label(70,33,L_CLEARED,10,2)
+    elif reason==3:label(64,33,L_TIMEUP,10,2)
+    elif reason==4:label(64,33,L_ESCAPED,9,2)
+    elif reason==2:label(40,35,L_OUT,9,1)
+    else:label(70,33,L_FAILED,9,2)
+    label(43,56,L_SCORE,6,1)
+    if get(K_KIND)==3:
+        q=get(K_QID)
+        if (q==0)|(q==7):
+            slash=number(137,56,get(K_SCORE),10)
+            glyph(slash,56,47,6,1)
+            number(slash+6,56,get(K_GOAL),5)
+        else:
+            number(137,56,get(K_SCORE),10)
+            if q==2:
+                label(43,77,L_ICE_LEFT,6,1)
+                number(137,77,count_ice(),5)
+            else:draw_quest_goal(43,73)
+    else:
+        number(137,56,get(K_SCORE),10)
+        label(43,72,L_PREV_BEST,6,1)
+        number(137,72,get(K_PREV_BEST),5)
+        label(43,87,L_BEST_CHAIN,6,1)
+        number(137,87,get(K_BEST_CHAIN),5)
+        if get(K_NEW):label(43,102,L_NEWBEST,10,1)
+    label(43,121,L_RETRY,5,1)
 def draw():
     mode=get(K_MODE)
     if mode==3:draw_play()
     elif mode==4:draw_pause()
     elif mode==5:draw_over()
     elif mode==6:draw_quest_intro()
+    elif mode==7:draw_settings()
     elif mode==2:draw_quests()
     elif mode==1:draw_help()
     else:draw_title()
@@ -2160,11 +2296,12 @@ def fill_frame(c):
 def main():
     wh(IO+520,0)
     i=0
-    while i<K_INPUT+(INPUT_MASK+1)*2:
+    while i<K_STATE_END:
         setv(i,0)
         i=i+1
     setv(K_RNG,262143)
     setv(K_SND,1)
+    setv(K_AUTO_HINT,1)
     setv(K_BGM,1)
     setv(K_MENU,0)
     wh(IO,0x0484)

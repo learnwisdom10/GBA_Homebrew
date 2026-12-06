@@ -2,7 +2,7 @@
 
 An original match-3 for the Game Boy Advance. It is not Bejeweled. The rules are written from public descriptions of classic match-3 play (lines of three, cascades, line-of-four and line-of-five specials, L and T specials, timed and relaxed modes, and short trials). No PopCap code, name, or art is included.
 
-Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy, and Zen scores, and which quests you have cleared.
+Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy, and Zen scores, cleared quests, and settings. Existing saves retain their records.
 
 ## Play
 
@@ -19,11 +19,11 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 
 | Mode | What you do |
 | --- | --- |
-| Classic | Endless levels. The goal starts at 900 and climbs. Score carries over. |
+| Classic | Endless levels. The goal starts at 900 and climbs. Score carries over. A patch of ice appears every third level. |
 | Blitz | 60 seconds. The multiplier climbs on cascades and falls if you idle. |
 | Frenzy | 90 seconds. Cascades raise a wild multiplier, shake the board, and detonate extra gems. Big chains add a second. |
 | Zen | No clock and no move limit. |
-| Quests | Spark, Rubies, Frost, Wings, Vault, Pyre, Cross, Rush. |
+| Quests | Spark, Rubies, Frost, Wings, Gold Mine, Pyre, Cross, Rush. In Gold Mine, match beside rocks to free the gold, then match the freed pieces. |
 
 ## Controls
 
@@ -32,9 +32,9 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 | D-pad | Move the cursor. With a gem selected, the direction swaps it that way. Hold to repeat cursor movement. |
 | A | Select the gem under the cursor, or put it back. Confirm menus. |
 | B | Put a gem back. Leave a menu. |
-| L or R | Highlight a valid swap. A hint also appears after five seconds on a settled board with no gem selected. |
+| L or R | Highlight a valid swap. Automatic hints appear after five idle seconds and can be disabled in Settings. R opens Settings from pause. |
 | Start | Pause at any point during play. A resumes. B returns to the title or the quest list. |
-| Select | Mute the music. Match sounds keep playing. |
+| Select | Toggle music. Use Settings to toggle effects separately. |
 
 ## Rebuild
 
