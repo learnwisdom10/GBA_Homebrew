@@ -39,8 +39,14 @@ LABELS = [
     "ACHIEVEMENTS", "R AWARDS",
     "MAKE A MATCH", "REACH A CHAIN OF 4", "REACH CLASSIC LEVEL 5",
     "SCORE 5000 IN BLITZ", "SCORE 10000 IN FRENZY", "CLEAR YOUR FIRST QUEST",
-    "CLEAR GOLD MINE", "CLEAR ALL 8 QUESTS", "AWARD EARNED",
+    "CLEAR GOLD MINE", "CLEAR ALL 8 ORIGINAL QUESTS", "AWARD EARNED",
     "ENTER INITIALS", "UP/DOWN A-Z  LEFT/RIGHT SLOT", "A SAVE", "B SKIP", "L INITIALS",
+    "FROST CORE", "RELIC RUN", "FROZEN ORE", "COMBO LAB",
+    "BREAK CORE AND CLEAR ICE", "DROP RELIC TO THE EXIT", "CLEAR ICE AND MATCH 2 GOLD", "COMBINE TWO SPECIALS",
+    "MATCH BESIDE CORE TO HIT IT", "CLEAR ROCKS AND GEMS BELOW IT", "MATCH BESIDE ROCKS FOR GOLD", "SET UP A FLAME AND STAR SWAP",
+    "CLEAR 3 QUESTS TO UNLOCK", "BRONZE", "SILVER", "GOLD",
+    "SILVER", "GOLD", "MOVES LEFT", "SEC LEFT", "MOVES MAX", "GOLD EARNED",
+    "RELIC", "CORE HITS", "COMBOS", "CHAIN MIN", "CORE SPREADS ICE IN 3 MOVES",
 ]
 
 # Sparse pulse bass on its own hardware channel.
@@ -325,6 +331,54 @@ def sfx_blob():
     return bytes(raw)
 
 
+# Rows authored with the same seven gem colors as the main board.
+# Overlay legend: i=ice, I=two layers, r=rock, g=gold rock,
+# v=relic, c=frost core. Combo Lab also pre-places specials.
+QUEST_BOARDS = (
+    (
+        ("31352324", "36163131", "77332535", "53372454",
+         "47235725", "74514355", "13141532", "71275217"),
+        ("........", "........", "..i.I...", "...c....",
+         "..i.i...", "........", "........", "........"),
+        (),
+    ),
+    (
+        ("31352324", "36163131", "77332535", "53372454",
+         "47235725", "74514355", "13141532", "71275217"),
+        ("........", "...v....", "........", "........",
+         "..rrr...", "........", "...r....", "........"),
+        (),
+    ),
+    (
+        ("31352324", "36163131", "77332535", "53372454",
+         "47235725", "74514355", "13141532", "71275217"),
+        ("........", "..i.....", "....i...", "........",
+         "........", "...ggg..", "...rrr..", "........"),
+        (),
+    ),
+    (
+        ("31352324", "36163131", "77332535", "53372454",
+         "47235725", "74514355", "13141532", "71275217"),
+        ("........", "........", "........", "........",
+         "........", "........", "........", "........"),
+        ((2, 0, 13), (3, 1, 26)),
+    ),
+)
+
+
+def quest_boards():
+    overlays = {".": 0, "i": 1, "I": 2, "r": 4, "g": 5, "v": 6, "c": 7}
+    data = bytearray()
+    for rows, layers, specials in QUEST_BOARDS:
+        assert len(rows) == len(layers) == 8
+        powers = {(x, y): value for x, y, value in specials}
+        for y, (row, layer) in enumerate(zip(rows, layers)):
+            assert len(row) == len(layer) == 8
+            for x, (gem, overlay) in enumerate(zip(row, layer)):
+                data.extend((powers.get((x, y), int(gem)), overlays[overlay]))
+    return data
+
+
 def assets():
     b = bytearray()
 
@@ -366,6 +420,7 @@ def assets():
         music.extend(struct.pack("<H", reg(note)))
     put(0x3500, music)
     put(0x3600, sfx_blob())
+    put(0x3800, quest_boards())
     blob, frames = build_gems()
     put(0x4000, blob)
     put(0x8000, make_title(frames).tobytes())

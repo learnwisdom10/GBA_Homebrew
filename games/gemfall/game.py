@@ -15,6 +15,8 @@ GEM=134299648
 LAB=134395392
 MUS=134296832
 SFX=134297088
+QUEST_ART=134297600
+QUEST_COUNT=12
 TITLEBG=134316032
 PLAYBG=134356992
 OX=0
@@ -112,7 +114,13 @@ K_NAME_EDIT=877
 K_NAME_POS=878
 K_NAME_DEST=879
 K_NAME_PENDING=880
-K_STATE_END=881
+K_MEDALS=881
+K_RUN_MEDAL=882
+K_TURNS=883
+K_FROST_TURNS=884
+K_FROST_HP=885
+K_FROST_TOUCH=886
+K_STATE_END=887
 K_B=80
 K_O=160
 K_M=240
@@ -221,6 +229,27 @@ L_NAME_KEYS=116
 L_NAME_SAVE=117
 L_NAME_SKIP=118
 L_OPEN_INITIALS=119
+L_NEW_QUEST=120
+L_NEW_GOAL=124
+L_FROST_HELP=128
+L_RELIC_HELP=129
+L_MIXED_HELP=130
+L_COMBO_HELP=131
+L_LOCKED_TRIAL=132
+L_MEDAL_BRONZE=133
+L_MEDAL_SILVER=134
+L_MEDAL_GOLD=135
+L_NEXT_SILVER=136
+L_NEXT_GOLD=137
+L_SWAPS_LEFT=138
+L_SECONDS_LEFT=139
+L_SWAPS_MAX=140
+L_MAX_MEDAL=141
+L_RELIC=142
+L_CRYSTAL=143
+L_COMBOS=144
+L_CHAIN_MIN=145
+L_FROST_SPREAD=146
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -292,6 +321,7 @@ def blocking(x,y):
     o=over(x,y)
     if o==4:return 1
     if o==5:return 1
+    if o==7:return 1
     return 0
 def color_only(v):
     if v==30:return 0
@@ -309,7 +339,7 @@ def color_of(x,y):
     if y<0:return 0
     if x>7:return 0
     if y>7:return 0
-    if blocking(x,y):return 0
+    if blocking(x,y)|(over(x,y)==6):return 0
     return color_only(cell(x,y))
 def is_flame(v):
     if v<11:return 0
@@ -329,7 +359,7 @@ def is_power(v):
     return 0
 def can_pick(x,y):
     if cell(x,y)==0:return 0
-    if blocking(x,y):return 0
+    if blocking(x,y)|(over(x,y)==6):return 0
     return 1
 def swap_pair(x1,y1,x2,y2):
     a=cell(x1,y1)
@@ -598,6 +628,14 @@ def crack_at(x,y):
     if x>7:return 0
     if y>7:return 0
     o=over(x,y)
+    if o==7:
+        if get(K_FROST_TOUCH)==0:
+            setv(K_FROST_TOUCH,1)
+            hp=get(K_FROST_HP)-1
+            setv(K_FROST_HP,hp)
+            setv(K_FROST_TURNS,3)
+            if hp==0:setover(x,y,0)
+        return 1
     if o==4:
         setover(x,y,0)
         return 1
@@ -614,7 +652,7 @@ def affect(x,y):
     if blocking(x,y):
         crack_at(x,y)
         return 1
-    if cell(x,y)!=0:setmark(x,y,1)
+    if (cell(x,y)!=0)&(over(x,y)!=6):setmark(x,y,1)
     return 1
 def blast(cx,cy,r):
     y=cy-r
@@ -668,7 +706,7 @@ def mark_all():
         x=0
         while x<8:
             if blocking(x,y):crack_at(x,y)
-            elif cell(x,y)!=0:setmark(x,y,1)
+            elif (cell(x,y)!=0)&(over(x,y)!=6):setmark(x,y,1)
             x=x+1
         y=y+1
 def hyper_on(v):
@@ -793,7 +831,7 @@ def tally(extra):
                     if o==2:setv(K_PROG,get(K_PROG)+2)
                 if get(K_QID)==3:
                     if o==3:setv(K_PROG,get(K_PROG)+1)
-                if get(K_QID)==4:
+                if (get(K_QID)==4)|(get(K_QID)==10):
                     if o==9:setv(K_PROG,get(K_PROG)+1)
             x=x+1
         y=y+1
@@ -821,6 +859,7 @@ def tally(extra):
     elif pts>=120:setv(K_POP,12)
     else:setv(K_POP,0)
 def consume_move():
+    setv(K_TURNS,get(K_TURNS)+1)
     m=get(K_MOVES)
     if m>0:setv(K_MOVES,m-1)
 def start_clear():
@@ -1011,6 +1050,15 @@ def count_ice():
             x=x+1
         y=y+1
     return n
+def authored_board(q):
+    # Each cartridge entry stores the gem and overlay for one cell.
+    a=QUEST_ART+(q-8)*128
+    i=0
+    while i<64:
+        setv(K_B+i,rb(a+i*2))
+        setv(K_O+i,rb(a+i*2+1))
+        setv(K_F+i,0)
+        i=i+1
 def setup_quest(q):
     setv(K_QID,q)
     setv(K_PROG,0)
@@ -1071,6 +1119,22 @@ def setup_quest(q):
     if q==7:
         setv(K_GOAL,1200)
         setv(K_TIME,45)
+    if q>=8:
+        authored_board(q)
+        if q==8:
+            setv(K_MOVES,22)
+            setv(K_GOAL,3)
+            setv(K_FROST_HP,3)
+            setv(K_FROST_TURNS,3)
+        if q==9:
+            setv(K_MOVES,22)
+            setv(K_GOAL,1)
+        if q==10:
+            setv(K_MOVES,26)
+            setv(K_GOAL,2)
+        if q==11:
+            setv(K_MOVES,2)
+            setv(K_GOAL,1)
     if has_move()==0:plant_move()
 def retarget():
     setv(K_GOAL,400+get(K_LEVEL)*500)
@@ -1083,6 +1147,9 @@ def quest_met():
     if q==7:
         if get(K_SCORE)>=get(K_GOAL):return 1
         return 0
+    if q==8:return (get(K_FROST_HP)==0)&(count_ice()==0)
+    if q==9:return over(3,7)==6
+    if q==10:return (get(K_PROG)>=get(K_GOAL))&(count_ice()==0)
     if get(K_PROG)>=get(K_GOAL):return 1
     return 0
 def timed():
@@ -1109,7 +1176,7 @@ def write16(o,v):
     wb(SRAM+o+1,(v>>8)&255)
 def save_sram():
     wb(SRAM,165)
-    wb(SRAM+1,4)
+    wb(SRAM+1,5)
     write32(2,get(K_BC))
     write32(6,get(K_BB))
     write32(10,get(K_BZ))
@@ -1124,11 +1191,12 @@ def save_sram():
         write16(26+i*2,get(K_NAMES+i))
         i=i+1
     write16(36,get(K_LAST_NAME))
+    write32(38,get(K_MEDALS))
 def load_sram():
     if rb(SRAM)!=165:return 0
     v=rb(SRAM+1)
     if v==0:return 0
-    if v>4:return 0
+    if v>5:return 0
     setv(K_BC,read32(2))
     setv(K_BB,read32(6))
     setv(K_BZ,read32(10))
@@ -1147,6 +1215,7 @@ def load_sram():
             setv(K_NAMES+i,read16(26+i*2))
             i=i+1
         setv(K_LAST_NAME,read16(36))
+    if v>=5:setv(K_MEDALS,read32(38)&16777215)
     update_awards(0)
     return 1
 def best_score(kind):
@@ -1238,6 +1307,43 @@ def toggle_music():
     else:setv(K_BGM,1)
     save_sram()
     return 1
+def quest_medal(q):
+    rank=(get(K_MEDALS)>>(q*2))&3
+    if (rank==0)&((get(K_QMASK)&(1<<q))!=0):return 1
+    return rank
+def medal_target(q,rank):
+    if q==3:
+        if rank==2:return 16
+        return 10
+    if q==11:
+        if rank==2:return 2
+        return 2
+    if q==7:
+        if rank==2:return 8
+        return 16
+    if q==4:
+        if rank==2:return 12
+        return 18
+    if q==9:
+        if rank==2:return 2
+        return 5
+    if rank==2:return 5
+    return 9
+def medal_passes(q,rank):
+    target=medal_target(q,rank)
+    if (q==11)&(rank==3):return get(K_BEST_CHAIN)>=target
+    if (q==3)|(q==11):return get(K_TURNS)<=target
+    if q==7:return get(K_TIME)>=target
+    return get(K_MOVES)>=target
+def award_medal(q):
+    rank=1
+    if medal_passes(q,2):rank=2
+    if medal_passes(q,3):rank=3
+    setv(K_RUN_MEDAL,rank)
+    shift=q*2
+    medals=get(K_MEDALS)
+    stored=(medals>>shift)&3
+    if rank>stored:setv(K_MEDALS,(medals^(stored<<shift))|(rank<<shift))
 def end_game(reason):
     setv(K_REASON,reason)
     setv(K_MODE,5)
@@ -1246,6 +1352,7 @@ def end_game(reason):
     consider_best()
     if (reason==1)&(get(K_KIND)==3):
         q=get(K_QID)
+        award_medal(q)
         setv(K_QMASK,get(K_QMASK)|(1<<q))
         update_awards(1)
         save_sram()
@@ -1327,6 +1434,22 @@ def frenzy_pop():
         if t>120:t=120
         setv(K_TIME,t)
     return 1
+def frost_frosted(x,y):
+    if over(x,y)!=0:return 0
+    if is_power(cell(x,y)):return 0
+    setover(x,y,1)
+    return 1
+def step_frost():
+    if get(K_FROST_HP)==0:return 0
+    if get(K_FROST_TOUCH):return 0
+    left=get(K_FROST_TURNS)-1
+    if left==0:
+        left=3
+        if frost_frosted(3,2)==0:
+            if frost_frosted(2,3)==0:
+                if frost_frosted(4,3)==0:frost_frosted(3,4)
+    setv(K_FROST_TURNS,left)
+    return 1
 def phase_check():
     if get(K_MODE)!=3:return 0
     if get(K_CASC)==1:setv(K_PREF,0)
@@ -1361,6 +1484,7 @@ def phase_check():
             return 0
         setv(K_PHASE,1)
         return 1
+    if (get(K_QID)==8)&(get(K_BSTEP)==0):step_frost()
     setv(K_BSTEP,0)
     setv(K_CASC,0)
     code=settle()
@@ -1390,6 +1514,8 @@ def after_swap():
     if is_hyper(b):power=1
     if is_power(a)&is_power(b):power=1
     if power:
+        if get(K_QID)==11:
+            if (is_flame(a)&is_star(b))|(is_star(a)&is_flame(b)):setv(K_PROG,1)
         arm_combo(get(K_AX),get(K_AY),get(K_BX),get(K_BY))
         setv(K_CHAIN,1)
         setv(K_CASC,1)
@@ -1468,6 +1594,7 @@ def begin_swap(x1,y1,x2,y2):
     setv(K_ANIM,1)
     setv(K_ANIMT,0)
     setv(K_PMOVE,1)
+    setv(K_FROST_TOUCH,0)
     setv(K_CASC,0)
     setv(K_BSTEP,0)
     setv(K_CHAIN,1)
@@ -1657,20 +1784,41 @@ def update_help(hit):
             setv(K_MENU,0)
             start_run(0,-1)
     if hit&4:toggle_music()
+def trial_unlocked():
+    q=get(K_QMASK)&255
+    n=0
+    while q:
+        n=n+(q&1)
+        q=q>>1
+    return n>=3
+def quest_name(q):
+    if q<8:return L_SPARK+q
+    return L_NEW_QUEST+q-8
+def quest_description(q):
+    if q<8:return L_QDESC+q
+    return L_NEW_GOAL+q-8
 def update_quest(hit):
     if hit&2:
         setv(K_MODE,0)
         return 0
     q=get(K_QUEST_MENU)
     if hit&64:
-        q=(q-1)&7
+        q=q-1
+        if q<0:q=QUEST_COUNT-1
         setv(K_QUEST_MENU,q)
         sfx(1)
     elif hit&128:
-        q=(q+1)&7
+        q=q+1
+        if q>=QUEST_COUNT:q=0
+        setv(K_QUEST_MENU,q)
+        sfx(1)
+    elif hit&48:
+        if q<6:q=q+6
+        else:q=q-6
         setv(K_QUEST_MENU,q)
         sfx(1)
     if (hit&1)|(hit&8):
+        if (q==11)&(trial_unlocked()==0):return 0
         sfx(2)
         start_run(3,q)
         setv(K_MODE,6)
@@ -1803,6 +1951,11 @@ def start_run(kind,q):
     setv(K_PREV_BEST,best_score(kind))
     setv(K_NAME_PENDING,0)
     setv(K_AWARD_UNTIL,0)
+    setv(K_RUN_MEDAL,0)
+    setv(K_TURNS,0)
+    setv(K_FROST_HP,0)
+    setv(K_FROST_TURNS,0)
+    setv(K_FROST_TOUCH,0)
     setv(K_BEST_CHAIN,0)
     setv(K_VICTORY,0)
     setv(K_ICE_LEVEL,0)
@@ -2011,6 +2164,8 @@ def sprite_of(x,y):
     o=over(x,y)
     if o==4:return 22
     if o==5:return 23
+    if o==6:return 21
+    if o==7:return 22
     return gem_sprite(cell(x,y))
 def outline(x,y,n,c):
     rect(x,y,n,1,c)
@@ -2043,6 +2198,12 @@ def draw_gem(x,y,px0,py,key):
         if get(K_TICK)&8:alert=10
         outline(px0,py,GS,alert)
     if o==9:corners(px0,py,GS,10,4)
+    if o==6:corners(px0,py,GS,10,5)
+    if o==7:
+        outline(px0,py,GS,35)
+        glyph(px0+8,py+7,48+get(K_FROST_TURNS),7,1)
+    if (get(K_QID)==9)&(x==3)&(y==7):
+        corners(px0,py,GS,8,5)
     return 1
 def hidden(x,y):
     if (get(K_ANIM)==1)|(get(K_ANIM)==2):
@@ -2125,17 +2286,28 @@ def draw_quest_goal(x,y):
     if q==4:goal=L_GOLD
     if q==5:goal=L_FLAMES
     if q==6:goal=L_STARS
+    if q==8:
+        goal=L_CRYSTAL
+        count=3-get(K_FROST_HP)
+    if q==9:
+        goal=L_RELIC
+        count=over(3,7)==6
+    if q==10:goal=L_GOLD
+    if q==11:goal=L_COMBOS
     label(x,y,goal,6,1)
     slash=number(x,y+10,count,8)
     glyph(slash,y+10,47,6,1)
     number(slash+6,y+10,target,5)
     bar(x,y+20,70,count,target,8)
+    if ((q==8)|(q==10))&(x>=160):
+        label(x,y+27,L_ICE,6,1)
+        number(x+30,y+27,count_ice(),5)
 def draw_hud():
     x=164
     if get(K_KIND)==0:label(x,2,L_CLASSIC,10,1)
     if get(K_KIND)==1:label(x,2,L_BLITZ,10,1)
     if get(K_KIND)==2:label(x,2,L_ZEN,10,1)
-    if get(K_KIND)==3:label(x,2,L_SPARK+get(K_QID),10,1)
+    if get(K_KIND)==3:label(x,2,quest_name(get(K_QID)),10,1)
     if get(K_KIND)==4:label(x,2,L_FRENZY,10,1)
     if get(K_BGM)==0:label(x,12,L_SNDOFF,9,1)
     label(x,24,L_SCORE,5,1)
@@ -2300,18 +2472,56 @@ def draw_help():
         label(16,113,L_SELECTS,6,1)
         label(16,124,L_HINT_HELP,6,1)
         label(16,138,L_APLAY,10,1)
+def draw_medal_target(x,y,q,rank):
+    next=rank+1
+    if next<2:next=2
+    if next>3:
+        label(x,y,L_MAX_MEDAL,10,1)
+        return 0
+    if next==2:label(x,y,L_NEXT_SILVER,6,1)
+    else:label(x,y,L_NEXT_GOLD,6,1)
+    unit=L_SWAPS_LEFT
+    if q==7:unit=L_SECONDS_LEFT
+    if (q==3)|(q==11):unit=L_SWAPS_MAX
+    if (q==11)&(next==3):unit=L_CHAIN_MIN
+    end=number(x+49,y,medal_target(q,next),10)
+    label(end+6,y,unit,5,1)
+    return 1
 def draw_quests():
     dma(TITLEBG,FRAME,9600)
     panel(8,6,224,148)
     label(16,12,L_SELECTQ,10,1)
     m=get(K_QUEST_MENU)
     i=0
-    while i<8:
-        label(28,28+i*12,L_SPARK+i,5,1)
-        if get(K_QMASK)&(1<<i):rect(18,31+i*12,4,4,10)
+    while i<QUEST_COUNT:
+        x=17
+        row=i
+        if i>=6:
+            x=125
+            row=i-6
+        y=28+row*12
+        rank=quest_medal(i)
+        if rank>0:
+            color=14
+            letter=66
+            if rank==2:
+                color=7
+                letter=83
+            if rank==3:
+                color=10
+                letter=71
+            glyph(x+88,y,letter,color,1)
+        ink=5
+        if (i==11)&(trial_unlocked()==0):ink=6
+        if i==m:
+            rect(x-5,y-1,4,8,10)
+            ink=10
+        label(x+3,y,quest_name(i),ink,1)
         i=i+1
-    rect(10,29+m*12,5,5,10)
-    label(108,124,L_QDESC+m,6,1)
+    if (m==11)&(trial_unlocked()==0):label(16,110,L_LOCKED_TRIAL,6,1)
+    else:
+        label(16,109,quest_description(m),6,1)
+        draw_medal_target(16,124,m,quest_medal(m))
     glyph(16,140,65,8,1)
     label(28,140,L_GO,8,1)
     glyph(78,140,66,6,1)
@@ -2320,8 +2530,14 @@ def draw_quest_intro():
     draw_play()
     panel(22,33,196,94)
     q=get(K_QID)
-    label(32,43,L_SPARK+q,10,2)
-    label(32,62,L_QDESC+q,5,1)
+    label(32,43,quest_name(q),10,2)
+    label(32,62,quest_description(q),5,1)
+    if q==8:
+        label(32,77,L_FROST_HELP,6,1)
+        label(32,89,L_FROST_SPREAD,6,1)
+    if q==9:label(32,79,L_RELIC_HELP,6,1)
+    if q==10:label(32,79,L_MIXED_HELP,6,1)
+    if q==11:label(32,79,L_COMBO_HELP,6,1)
     if q==2:label(32,79,L_ICE_HELP,6,1)
     if q==3:
         label(32,77,L_WINGS_RISE,6,1)
@@ -2401,7 +2617,17 @@ def draw_over():
             if q==2:
                 label(43,77,L_ICE_LEFT,6,1)
                 number(137,77,count_ice(),5)
-            else:draw_quest_goal(43,73)
+            else:
+                if q>=8:
+                    draw_quest_goal(43,67)
+                    if (q==8)|(q==10):
+                        label(129,67,L_ICE_LEFT,6,1)
+                        number(129,77,count_ice(),5)
+                else:draw_quest_goal(43,70)
+        rank=get(K_RUN_MEDAL)
+        if rank>0:label(137,92,L_MEDAL_BRONZE+rank-1,10,1)
+        best=quest_medal(q)
+        if (best<3)|(rank<best):draw_medal_target(43,109,q,best)
     else:
         number(137,56,get(K_SCORE),10)
         label(43,72,L_PREV_BEST,6,1)

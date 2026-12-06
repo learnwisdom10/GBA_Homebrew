@@ -23,7 +23,7 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 | Blitz | 60 seconds. The multiplier climbs on cascades and falls if you idle. |
 | Frenzy | 90 seconds. Cascades raise a wild multiplier, shake the board, and detonate extra gems. Big chains add a second. |
 | Zen | No clock and no move limit. |
-| Quests | Spark, Rubies, Frost, Wings, Gold Mine, Pyre, Cross, Rush. In Gold Mine, match beside rocks to free the gold, then match the freed pieces. |
+| Quests | Eight original trials plus Frost Core, Relic Run, and Frozen Ore. Clear three original quests to unlock Combo Lab. |
 
 ## Controls
 
@@ -39,6 +39,14 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 ## Records and achievements
 
 Press R on the title screen to see the achievements and their requirements. For a new high score, enter initials from the results screen or when leaving the run. Up and Down change the letter, and Left and Right move between slots. A saves initials and B skips. The high score is saved either way.
+
+## Quest medals and new boards
+
+- Clearing a quest earns bronze. Each quest has silver and gold targets based on remaining moves, time, or a combo. The quest picker and results screen show the next target. Existing quest clears count as bronze.
+- **Frost Core** needs three hits from adjacent matches or blasts. It frosts a neighboring tile after three moves without a hit. Break the core and clear the ice.
+- **Relic Run** has a fixed exit marked at the bottom of the relic's column. Clear rocks and gems underneath the relic so it can fall to the exit.
+- **Frozen Ore** asks you to clear the ice and match two freed pieces of gold.
+- **Combo Lab** gives you two moves to combine a Flame and a Star. A chain of two or more earns gold.
 
 ## Rebuild
 
