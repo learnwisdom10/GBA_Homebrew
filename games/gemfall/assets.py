@@ -21,19 +21,21 @@ LABELS = [
     "START PAUSES THE GAME", "SELECT MUTES MUSIC", "SCORE", "LEVEL", "BEST",
     "TIME", "MOVES", "MULTI", "CHAIN", "PAUSED", "RESUME", "QUIT", "YOU WIN",
     "TIME UP", "NO MOVES", "GOAL", "A RETRY  B MENU", "MUSIC ON", "MUSIC OFF",
-    "SPARK", "RUBIES", "FROST", "WINGS", "VAULT", "PYRE", "CROSS", "RUSH",
+    "SPARK", "RUBIES", "FROST", "WINGS", "GOLD MINE", "PYRE", "CROSS", "RUSH",
     "1000 PTS IN 22 MOVES", "MATCH 18 RED GEMS", "BREAK ALL THE ICE",
     "FREE 5 BUTTERFLIES", "MATCH 5 GOLD GEMS", "CREATE 2 FLAMES",
     "CREATE ONE STAR", "1200 PTS IN 45 SEC", "CLEARED", "FAILED",
     "ESCAPED", "OUT OF MOVES", "NEW BEST", "ONE MINUTE RUSH", "ENDLESS RELAX",
     "CLIMB THE LEVELS", "SELECT A TRIAL", "A NEXT", "A PLAY", "GO", "BACK",
     "HINT", "SHUFFLE", "X", "LV", "ICE", "GOLD", "SAVED", "MADE", "HOMEBREW",
-    "SPECIALS CAN COMBINE", "PAUSED", "TRY AGAIN",
+    "SPECIALS CAN COMBINE", "PAUSED", "TOGGLE",
     "FRENZY", "EVERY MATCH POPS",
     "D-PAD SWAP", "B CANCEL", "RED GEMS", "FLAMES", "STARS",
     "RISE AFTER A VALID SWAP", "MATCH THEM BEFORE THEY FLY",
     "MATCH BESIDE ROCKS", "THEN MATCH THE GOLD", "MATCH GEMS ON ICE",
     "L/R HINT", "L/R SHOWS A HINT", "SWAP THESE",
+    "SETTINGS", "EFFECTS", "AUTO HINTS", "ON", "OFF", "PREV BEST",
+    "LONGEST CHAIN", "ICE REMAINING", "ICE ON BOARD", "R SETTINGS",
 ]
 
 # Sparse pulse bass on its own hardware channel.
@@ -348,7 +350,7 @@ def assets():
     for ch, pat in glyphs:
         put(0x200 + ord(ch) * 8, bytes.fromhex(pat))
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /+-")
-    if 0x2800 + len(LABELS) * 32 > 0x3400:
+    if 0x2800 + len(LABELS) * 32 > 0x3500:
         raise SystemExit("too many labels")
     for i, s in enumerate(LABELS):
         if len(s) > 31 or any(ch not in allowed for ch in s):
@@ -359,7 +361,7 @@ def assets():
     music = bytearray()
     for note in BASS:
         music.extend(struct.pack("<H", reg(note)))
-    put(0x3400, music)
+    put(0x3500, music)
     put(0x3600, sfx_blob())
     blob, frames = build_gems()
     put(0x4000, blob)
