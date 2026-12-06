@@ -457,5 +457,71 @@ game.setv(game.K_QUEST_MENU, 11)
 game.update_quest(1)
 check("Combo Lab is locked on a fresh save", game.get(game.K_MODE) == 2)
 
+# Measure the same glyph boxes the ROM uses, including six-digit scores and
+# the quest, settings, and award layouts at the physical GBA resolution.
+boxes = []
+
+
+def trace_glyph(x, y, ch, color, scale):
+    if ch != 32:
+        boxes.append((x, y, x + 5 * scale, y + 7 * scale))
+
+
+game.glyph = trace_glyph
+game.draw_board = lambda: None
+
+
+def fits(draw, x0, y0, x1, y1):
+    boxes.clear()
+    draw()
+    return bool(boxes) and all(x0 <= a and y0 <= b and c <= x1 and d <= y1
+               and all(c <= e or g <= a or d <= f or h <= b
+                       for e, f, g, h in boxes[i + 1:])
+               for i, (a, b, c, d) in enumerate(boxes))
+
+
+wipe()
+game.setv(game.K_SCORE, 999999)
+game.setv(game.K_POP, 8)
+game.setv(game.K_POPV, 999999)
+game.setv(game.K_POPX, 153)
+game.setv(game.K_POPY, -6)
+check("six-digit popup stays on the playfield", fits(game.draw_score_pop, 0, 0, 160, 160))
+game.setv(game.K_POPY, 160)
+check("popup stays inside the bottom edge", fits(game.draw_score_pop, 0, 0, 160, 160))
+game.setv(game.K_POP, 0)
+for kind, quest in [(0, -1), (1, -1), (2, -1), (4, -1)] + [(3, q) for q in range(12)]:
+    game.start_run(kind, quest)
+    game.setv(game.K_SCORE, 999999)
+    game.setv(game.K_PROG, 999999)
+    game.setv(game.K_BC, 999999)
+    game.setv(game.K_CHAIN, 20)
+    game.setv(game.K_PHASE, 1)
+    if game.timed():
+        game.setv(game.K_TIME, 10)
+    check(f"HUD text fits for mode {kind}, quest {quest}", fits(game.draw_hud, 160, 0, 239, 158))
+    game.setv(game.K_NEW, 1)
+    game.setv(game.K_NAME_PENDING, 1)
+    game.setv(game.K_PREV_BEST, 999999)
+    game.setv(game.K_RUN_MEDAL, 2)
+    game.setv(game.K_REASON, 1 if kind == 3 else 3)
+    check(f"results text fits for mode {kind}, quest {quest}", fits(game.draw_over, 24, 17, 216, 142))
+
+for menu in range(7):
+    game.setv(game.K_MENU, menu)
+    check(f"title row {menu} fits", fits(game.draw_title, 12, 13, 231, 158))
+game.draw_play = lambda: None  # The opaque brief replaces overlapping HUD pixels.
+for quest in range(12):
+    game.setv(game.K_QUEST_MENU, quest)
+    check(f"quest picker row {quest} fits", fits(game.draw_quests, 10, 8, 230, 150))
+    game.setv(game.K_QID, quest)
+    check(f"quest brief {quest} fits", fits(game.draw_quest_intro, 24, 35, 216, 125))
+for page in range(2):
+    game.setv(game.K_HELP, page)
+    check(f"help page {page} fits", fits(game.draw_help, 12, 10, 228, 150))
+check("settings text fits", fits(game.draw_settings, 25, 22, 215, 136))
+check("achievement text fits", fits(game.draw_awards, 17, 10, 223, 150))
+check("initials text fits", fits(game.draw_name_entry, 24, 24, 216, 136))
+
 print("fails", fails)
 raise SystemExit(fails)
