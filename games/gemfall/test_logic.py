@@ -368,5 +368,51 @@ check("disabling automatic hints preserves the manual hint",
 game.sfx(2)
 check("disabling effects suppresses new effects", not game.get(game.K_SFK))
 
+save = bytearray(32768)
+game.rb = lambda addr: save[addr - game.SRAM] if game.SRAM <= addr < game.SRAM + len(save) else rb(addr)
+
+
+def save_byte(addr, value):
+    if game.SRAM <= addr < game.SRAM + len(save):
+        save[addr - game.SRAM] = value & 255
+    else:
+        wb(addr, value)
+
+
+game.wb = save_byte
+wipe()
+game.start_run(1, -1)
+game.setv(game.K_SCORE, 5100)
+game.setv(game.K_BEST_CHAIN, 4)
+game.update_awards(1)
+game.end_game(3)
+game.update_over(512)
+check("new Blitz record opens the initials editor", game.get(game.K_MODE) == 9)
+game.update_initials(64)
+game.update_initials(16)
+game.update_initials(128)
+game.update_initials(1)
+name = game.get(game.K_NAMES + 1)
+check("initials can be edited and saved", [game.initial_letter(name, i) for i in range(3)] == list(map(ord, "BZA")))
+check("saving initials returns to results", game.get(game.K_MODE) == 5)
+wipe()
+game.load_sram()
+check("record holder and milestones survive reloading SRAM",
+      game.get(game.K_NAMES + 1) == name and game.get(game.K_BB) == 5100 and game.get(game.K_AWARDS) == 11)
+game.start_run(1, -1)
+game.setv(game.K_SCORE, 5200)
+game.end_game(3)
+game.update_over(2)
+game.update_initials(2)
+check("skipping initials keeps the new score without the old holder",
+      game.get(game.K_MODE) == 0 and game.get(game.K_BB) == 5200 and game.get(game.K_NAMES + 1) == 0)
+
+save[1] = 3
+game.write32(14, 255)
+wipe()
+game.load_sram()
+check("old saves retain records and credit historical achievements",
+      game.get(game.K_BB) == 5200 and game.get(game.K_AWARDS) == 233)
+
 print("fails", fails)
 raise SystemExit(fails)
