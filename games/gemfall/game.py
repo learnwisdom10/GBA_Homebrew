@@ -12,6 +12,7 @@ FRAME=33554432
 S=33652736
 SRAM=234881024
 GEM=134299648
+GRID_GEM=134402048
 LAB=134395392
 MUS=134296832
 SFX=134297088
@@ -250,6 +251,29 @@ L_CRYSTAL=143
 L_COMBOS=144
 L_CHAIN_MIN=145
 L_FROST_SPREAD=146
+L_ARCADE=147
+L_RECORD=148
+L_HELP_DETAILS=149
+L_SETTINGS_DETAILS=150
+L_MENU=151
+L_RETRY_WORD=152
+L_QUEST_CLEARED=153
+L_PERSONAL_BEST=154
+L_SFX_OFF=155
+L_SAVE_WORD=156
+L_SKIP_WORD=157
+L_NEXT_WORD=158
+L_PLAY_WORD=159
+UI_SHADOW=48
+UI_INK=49
+UI_PANEL=50
+UI_ACTIVE=51
+UI_RULE=52
+UI_BRASS=53
+UI_GOLD=54
+UI_MINT_DARK=55
+UI_MUTED=56
+UI_HEADER=58
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -2060,61 +2084,86 @@ def glyph(x,y,ch,c,z):
                 else:rect(x+(i<<1),y+(j<<1),2,2,c)
             i=i+1
         j=j+1
-def label(x,y,idx,c,z):
+def text_width(idx,z):
     p=LAB+idx*32
+    n=0
     while rb(p):
+        n=n+6*z
+        p=p+1
+    return n
+def label_fit(x,y,width,idx,c,z):
+    if (z==2)&(text_width(idx,z)>width):z=1
+    p=LAB+idx*32
+    right=x+width
+    while rb(p)&255:
+        if x+5*z>right:return 0
         glyph(x,y,rb(p),c,z)
         x=x+6*z
         p=p+1
-def number(x,y,v,c):
+    return 1
+def label(x,y,idx,c,z):
+    return label_fit(x,y,238-x,idx,c,z)
+def center_label(x,y,w,idx,c,z):
+    size=text_width(idx,z)
+    if (size>w)&(z==2):
+        z=1
+        size=text_width(idx,z)
+    left=x
+    if size<w:left=x+((w-size)>>1)
+    return label_fit(left,y,x+w-left,idx,c,z)
+def number_width(v,z):
+    width=6*z
+    while v>=10:
+        v=divide(v,10)
+        width=width+6*z
+    return width
+def digits(x,y,v,c,z):
     if v<0:v=0
     if v>999999:v=999999
-    d5=divide(v,100000)
-    r=v-d5*100000
-    d4=divide(r,10000)
-    r=r-d4*10000
-    d3=divide(r,1000)
-    r=r-d3*1000
-    d2=divide(r,100)
-    r=r-d2*100
-    d1=divide(r,10)
-    d0=r-d1*10
-    started=0
-    if d5>0:
-        glyph(x,y,48+d5,c,1)
-        x=x+6
-        started=1
-    if (d4>0)|started:
-        glyph(x,y,48+d4,c,1)
-        x=x+6
-        started=1
-    if (d3>0)|started:
-        glyph(x,y,48+d3,c,1)
-        x=x+6
-        started=1
-    if (d2>0)|started:
-        glyph(x,y,48+d2,c,1)
-        x=x+6
-        started=1
-    if (d1>0)|started:
-        glyph(x,y,48+d1,c,1)
-        x=x+6
-    glyph(x,y,48+d0,c,1)
-    return x+6
+    place=100000
+    while (place>1)&(v<place):
+        place=divide(place,10)
+    while place>0:
+        d=divide(v,place)
+        glyph(x,y,48+d,c,z)
+        x=x+6*z
+        v=v-d*place
+        place=divide(place,10)
+    return x
+def number(x,y,v,c):
+    return digits(x,y,v,c,1)
+def number_right(right,y,v,c,z):
+    if v>999999:v=999999
+    return digits(right-number_width(v,z),y,v,c,z)
 def panel(x,y,w,h):
-    rect(x,y,w,h,44)
-    rect(x,y,w,1,4)
-    rect(x,y+h-1,w,1,4)
-    rect(x,y,1,h,4)
-    rect(x+w-1,y,1,h,4)
+    rect(x+3,y+4,w,h,UI_SHADOW)
+    rect(x,y,w,h,UI_PANEL)
+    rect(x,y,w,1,UI_BRASS)
+    rect(x,y,1,h,UI_RULE)
+    rect(x+w-1,y,1,h,UI_RULE)
+    rect(x,y+h-1,w,1,UI_BRASS)
+    rect(x+4,y+3,w-8,1,UI_HEADER)
+    rect(x+4,y+h-4,w-8,1,UI_HEADER)
+def ui_rule(x,y,w):
+    rect(x,y,w,1,UI_RULE)
+def key_badge(x,y,key,idx,c):
+    rect(x,y,12,11,UI_ACTIVE)
+    rect(x,y+10,12,1,UI_BRASS)
+    glyph(x+4,y+2,key,c,1)
+    label_fit(x+16,y+2,88,idx,c,1)
+def metric(x,y,right,idx,value,color):
+    label_fit(x,y,right-x-37,idx,UI_MUTED,1)
+    number_right(right,y,value,color,1)
 def bar(x,y,w,have,need,c):
-    rect(x,y,w,4,4)
+    rect(x,y,w,4,UI_HEADER)
     if need<=0:return 0
     if have<0:have=0
     if have>need:have=need
     f=divide(have*w,need)
     if f>w:f=w
-    if f>0:rect(x,y,f,4,c)
+    if f>0:
+        rect(x,y,f,4,c)
+        rect(x,y,f,1,UI_GOLD)
     return f
 def show_time(x,y,sec,c):
     if sec<0:sec=0
@@ -2188,6 +2237,7 @@ def draw_gem(x,y,px0,py,key):
     id=sprite_of(x,y)
     if id<0:return 0
     if key|(px0&3):blit_key(GEM+id*SPR,px0,py)
+    elif py==OY+y*GS:blit_fast(GRID_GEM+id*SPR,px0,py)
     else:blit_fast(GEM+id*SPR,px0,py)
     o=over(x,y)
     if o==1:blit_key(GEM+24*SPR,px0,py)
@@ -2201,7 +2251,8 @@ def draw_gem(x,y,px0,py,key):
     if o==6:corners(px0,py,GS,10,5)
     if o==7:
         outline(px0,py,GS,35)
-        glyph(px0+8,py+7,48+get(K_FROST_TURNS),7,1)
+        rect(px0+11,py+9,8,10,UI_INK)
+        glyph(px0+13,py+10,48+get(K_FROST_TURNS),7,1)
     if (get(K_QID)==9)&(x==3)&(y==7):
         corners(px0,py,GS,8,5)
     return 1
@@ -2250,10 +2301,15 @@ def draw_board():
                         if t&2:pulse=10
                         outline(px0,py0,GS,pulse)
                         outline(px0+2,py0+2,GS-4,pulse)
+                        burst=3+t
+                        px(px0+burst,py0+3,7)
+                        px(px0+GS-1-burst,py0+GS-4,UI_GOLD)
                     elif frenzy&((t&1)==0):rect(px0,py0,GS,GS,10)
                     else:
                         draw_gem(x,y,px0,py0,0)
                         outline(px0,py0,GS,6)
+                        px(px0+3+t,py0+3,UI_GOLD)
+                        px(px0+GS-4-t,py0+GS-4,7)
                 else:draw_gem(x,y,px0,py0,0)
             x=x+1
         y=y-1
@@ -2298,94 +2354,111 @@ def draw_quest_goal(x,y):
     slash=number(x,y+10,count,8)
     glyph(slash,y+10,47,6,1)
     number(slash+6,y+10,target,5)
-    bar(x,y+20,70,count,target,8)
+    bar(x,y+20,68,count,target,8)
     if ((q==8)|(q==10))&(x>=160):
-        label(x,y+27,L_ICE,6,1)
-        number(x+30,y+27,count_ice(),5)
+        label(x,y+29,L_ICE,UI_MUTED,1)
+        number_right(234,y+29,count_ice(),5,1)
+def draw_score_pop():
+    life=get(K_POP)
+    if life<=0:return 0
+    span=12
+    if get(K_KIND)==4:span=18
+    value=get(K_POPV)
+    width=number_width(value,1)+12
+    x=get(K_POPX)-4
+    y=get(K_POPY)-(span-life)
+    if x<2:x=2
+    if x+width>158:x=158-width
+    if y<2:y=2
+    if y>147:y=147
+    rect(x+1,y+1,width,11,UI_SHADOW)
+    rect(x,y,width,11,UI_INK)
+    ui_rule(x+2,y+10,width-4)
+    glyph(x+2,y+2,43,UI_GOLD,1)
+    number(x+9,y+2,value,5)
+    return 1
 def draw_hud():
-    x=164
-    if get(K_KIND)==0:label(x,2,L_CLASSIC,10,1)
-    if get(K_KIND)==1:label(x,2,L_BLITZ,10,1)
-    if get(K_KIND)==2:label(x,2,L_ZEN,10,1)
-    if get(K_KIND)==3:label(x,2,quest_name(get(K_QID)),10,1)
-    if get(K_KIND)==4:label(x,2,L_FRENZY,10,1)
-    if get(K_BGM)==0:label(x,12,L_SNDOFF,9,1)
-    label(x,24,L_SCORE,5,1)
-    number(x,34,get(K_SCORE),10)
-    if get(K_KIND)!=3:
-        label(x,46,L_BEST,6,1)
-        best=get(K_BC)
-        if get(K_KIND)==1:best=get(K_BB)
-        if get(K_KIND)==2:best=get(K_BZ)
-        if get(K_KIND)==4:best=get(K_BF)
-        number(x,56,best,5)
-    y=70
-    if get(K_KIND)==0:
-        label(x,y,L_LV,6,1)
-        number(x+18,y,get(K_LEVEL),5)
-        have=get(K_SCORE)-get(K_BASE)
-        bar(x,y+10,70,have,get(K_GOAL),8)
-        y=y+20
-    if (get(K_KIND)==1)|(get(K_KIND)==4):
-        label(x,y,L_MULTI,6,1)
-        glyph(x+32,y,88,10,1)
-        number(x+40,y,get(K_MULT),10)
-        y=y+12
+    # The sidebar is baked into PLAYBG. Restore the edge after a shake.
+    if shake_x():rect(160,0,1,160,UI_BRASS)
+    kind=get(K_KIND)
+    title=L_CLASSIC
+    if kind==1:title=L_BLITZ
+    if kind==2:title=L_ZEN
+    if kind==3:title=quest_name(get(K_QID))
+    if kind==4:title=L_FRENZY
+    center_label(164,9,72,title,UI_GOLD,1)
+    label(166,28,L_SCORE,UI_MUTED,1)
+    number_right(234,38,get(K_SCORE),5,2)
+    if kind!=3:
+        label(166,63,L_BEST,UI_MUTED,1)
+        number_right(234,63,best_score(kind),5,1)
+    if kind==0:
+        label(166,82,L_LEVEL,UI_MUTED,1)
+        number_right(234,82,get(K_LEVEL),UI_GOLD,1)
+        bar(166,95,68,get(K_SCORE)-get(K_BASE),get(K_GOAL),8)
     if timed():
-        label(x,y,L_TIME,6,1)
+        y=82
+        total=60
+        if kind==4:total=90
+        if kind==3:
+            y=63
+            total=45
+        label(166,y,L_TIME,UI_MUTED,1)
         left=get(K_TIME)
         timer_color=7
         if left<=10:timer_color=9
-        show_time(x+32,y,left,timer_color)
-        y=y+12
-        if left<=10:
-            remaining=(left-1)*SECOND_UNITS+SECOND_UNITS-get(K_SUB)
-            bar(x,y,70,remaining,10*SECOND_UNITS,9)
-            y=y+8
-    if get(K_MOVES)>=0:
-        label(x,y,L_MOVES,6,1)
-        number(x+36,y,get(K_MOVES),5)
-        y=y+12
-    if get(K_KIND)==3:draw_quest_goal(x,y)
+        show_time(212,y,left,timer_color)
+        remaining=left*SECOND_UNITS-get(K_SUB)
+        if left<=10:total=10
+        bar(166,y+11,68,remaining,total*SECOND_UNITS,timer_color)
+    if (kind==1)|(kind==4):
+        label(166,106,L_MULTI,UI_MUTED,1)
+        glyph(207,106,88,UI_GOLD,1)
+        number_right(234,106,get(K_MULT),UI_GOLD,1)
+    if kind==3:
+        if get(K_MOVES)>=0:
+            label(166,63,L_MOVES,UI_MUTED,1)
+            number_right(234,63,get(K_MOVES),5,1)
+        draw_quest_goal(166,81)
     if (get(K_CHAIN)>1)&((get(K_ANIM)!=0)|(get(K_PHASE)!=0)|(get(K_POP)>0)):
-        label(x,115,L_CHAIN,10,1)
-        glyph(x+36,115,88,10,1)
-        number(x+44,115,get(K_CHAIN),10)
+        label(166,127,L_CHAIN,UI_GOLD,1)
+        glyph(207,127,88,UI_GOLD,1)
+        number_right(234,127,get(K_CHAIN),UI_GOLD,1)
+    elif (get(K_SEL)==0)&(get(K_CLOCK)<get(K_AWARD_UNTIL)):
+        center_label(164,127,72,L_AWARD_EARNED,UI_GOLD,1)
+    elif get(K_BGM)==0:center_label(164,127,72,L_SNDOFF,UI_MUTED,1)
+    elif get(K_SND)==0:center_label(164,127,72,L_SFX_OFF,UI_MUTED,1)
     if get(K_SEL):
-        label(x,132,L_DPAD_SWAP,10,1)
-        label(x,143,L_B_CANCEL,5,1)
-    if get(K_POP)>0:
-        span=12
-        col=6
-        if get(K_KIND)==4:
-            span=18
-            col=10
-        number(get(K_POPX),get(K_POPY)-(span-get(K_POP)),get(K_POPV),col)
+        center_label(164,139,72,L_DPAD_SWAP,UI_GOLD,1)
+        center_label(164,148,72,L_B_CANCEL,5,1)
+    elif show_hint():center_label(164,144,72,L_HINT_SWAP,8,1)
+    else:center_label(164,144,72,L_HINT_KEY,UI_MUTED,1)
     if get(K_LVF)>10:
-        panel(24,57,112,44)
-        label(40,64,L_LV,10,2)
-        number(85,69,get(K_LEVEL),7)
-        if get(K_ICE_LEVEL):label(45,85,L_ICE_LEVEL,6,1)
-    if get(K_NOMV)>0:
+        panel(23,58,114,44)
+        label(45,65,L_LEVEL,UI_GOLD,1)
+        number_right(116,65,get(K_LEVEL),5,1)
+        if get(K_ICE_LEVEL):center_label(27,84,106,L_ICE_LEVEL,5,1)
+    elif get(K_NOMV)>0:
         panel(16,66,128,22)
-        label(28,72,L_SHUFFLE,10,1)
-    if (get(K_SEL)==0)&(get(K_CLOCK)<get(K_AWARD_UNTIL)):label(x,131,L_AWARD_EARNED,10,1)
-    if show_hint():label(x,148,L_HINT_SWAP,8,1)
-    elif get(K_SEL)==0:label(x,148,L_HINT_KEY,6,1)
+        center_label(18,73,124,L_SHUFFLE,UI_GOLD,1)
+    else:draw_score_pop()
 def draw_play():
     dma(PLAYBG,FRAME,9600)
     draw_board()
     draw_hud()
-def parade():
-    i=0
+def title_jewels():
     t=get(K_TICK)
-    while i<7:
-        x=mod(t+t+i*36,240)
-        yy=0
-        if (t+i)&8:yy=1
-        blit_key(GEM+i*SPR,x,yy)
-        i=i+1
-    return 1
+    x=22
+    y=22
+    if (t&16)!=0:y=y+1
+    blit_key(GEM+4*SPR,x,y)
+    y=23
+    if (t&16)==0:y=y+1
+    blit_key(GEM+6*SPR,198,y)
+    rect(49,19,3,1,UI_GOLD)
+    rect(50,18,1,3,UI_GOLD)
+    rect(188,39,3,1,UI_GOLD)
+    rect(189,38,1,3,UI_GOLD)
 def gem_dot(x,y,c):
     rect(x+2,y,2,1,c)
     rect(x+1,y+1,4,1,c)
@@ -2402,76 +2475,81 @@ def draw_initials(x,y,name,c):
     while i<3:
         glyph(x+i*6,y,initial_letter(name,i),c,1)
         i=i+1
+def title_mode_label(m):
+    if m==0:return L_CLASSIC
+    if m==1:return L_BLITZ
+    if m==2:return L_FRENZY
+    if m==3:return L_ZEN
+    if m==4:return L_QUESTS
+    if m==5:return L_HOW
+    return L_SETTINGS
 def draw_title():
     dma(TITLEBG,FRAME,9600)
-    parade()
-    c=10
-    if get(K_TICK)&16:c=7
-    label(48,22,L_TITLE,c,2)
-    label(96,44,L_MATCH3,5,1)
-    label(90,56,L_HOME,6,1)
+    title_jewels()
+    center_label(52,24,136,L_TITLE,UI_GOLD,2)
+    center_label(58,45,124,L_ARCADE,5,1)
     m=get(K_MENU)
-    rect(16,77+m*10,112,10,3)
-    dc=10
-    if get(K_TICK)&8:dc=7
-    gem_dot(22,79+m*10,dc)
-    label(40,78,L_CLASSIC,5,1)
-    label(40,88,L_BLITZ,5,1)
-    label(40,98,L_FRENZY,10,1)
-    label(40,108,L_ZEN,5,1)
-    label(40,118,L_QUESTS,5,1)
-    label(40,128,L_HOW,5,1)
-    label(40,138,L_SETTINGS,5,1)
-    if m==0:label(40,78,L_CLASSIC,10,1)
-    if m==1:label(40,88,L_BLITZ,10,1)
-    if m==2:label(40,98,L_FRENZY,7,1)
-    if m==3:label(40,108,L_ZEN,10,1)
-    if m==4:label(40,118,L_QUESTS,10,1)
-    if m==5:label(40,128,L_HOW,10,1)
-    if m==6:label(40,138,L_SETTINGS,10,1)
-    if m==0:label(136,86,L_CLIMB,6,1)
-    if m==1:label(136,86,L_ONEMIN,6,1)
-    if m==2:label(136,86,L_WILD,10,1)
-    if m==3:label(136,86,L_ENDLESS,6,1)
-    if m==4:label(136,86,L_SELECTQ,6,1)
-    best=get(K_BC)
-    if m==1:best=get(K_BB)
-    if m==2:best=get(K_BF)
-    if m==3:best=get(K_BZ)
+    i=0
+    while i<7:
+        y=70+i*10
+        color=5
+        if i==m:
+            rect(16,y-1,88,10,UI_ACTIVE)
+            rect(16,y-1,2,10,UI_GOLD)
+            color=UI_GOLD
+        label_fit(24,y,76,title_mode_label(i),color,1)
+        i=i+1
+    title=title_mode_label(m)
+    label_fit(120,71,104,title,UI_GOLD,1)
+    ui_rule(120,82,106)
+    detail=L_CLIMB
+    if m==1:detail=L_ONEMIN
+    if m==2:detail=L_WILD
+    if m==3:detail=L_ENDLESS
+    if m==4:detail=L_SELECTQ
+    if m==5:detail=L_HELP_DETAILS
+    if m==6:detail=L_SETTINGS_DETAILS
+    label_fit(120,88,106,detail,UI_MUTED,1)
     if m<4:
-        label(136,108,L_BEST,6,1)
-        number(136,120,best,10)
-        best_kind=m
-        if m==2:best_kind=4
-        if m==3:best_kind=2
-        if best>0:draw_initials(178,120,get(K_NAMES+best_kind),5)
-    label(136,140,L_OPEN_AWARDS,8,1)
-    if get(K_BGM):label(150,62,L_SNDON,8,1)
-    else:label(150,62,L_SNDOFF,9,1)
+        kind=m
+        if m==2:kind=4
+        if m==3:kind=2
+        best=best_score(kind)
+        label(120,103,L_RECORD,UI_MUTED,1)
+        number(120,115,best,5)
+        if best>0:draw_initials(192,115,get(K_NAMES+kind),UI_GOLD)
+    key_badge(119,134,82,L_AWARDS,8)
+    if get(K_BGM):label_fit(167,151,65,L_SNDON,UI_MUTED,1)
+    else:label_fit(167,151,65,L_SNDOFF,9,1)
 def draw_help():
     dma(TITLEBG,FRAME,9600)
     panel(10,8,220,144)
+    ui_rule(16,23,208)
     if get(K_HELP)==0:
-        label(16,14,L_HOW,10,1)
-        label(16,28,L_SWAPHELP,5,1)
-        label(16,42,L_FLAMERULE,5,1)
-        label(16,54,L_FLAMEB,6,1)
-        label(16,68,L_NOVARULE,5,1)
-        label(16,80,L_NOVAC,6,1)
-        label(16,94,L_STARRULE,5,1)
-        label(16,106,L_STARC,6,1)
-        label(16,126,L_ANEXT,10,1)
+        label(16,14,L_HOW,UI_GOLD,1)
+        label(16,30,L_SWAPHELP,5,1)
+        help_special(43,7,L_FLAMERULE,L_FLAMEB)
+        help_special(71,21,L_NOVARULE,L_NOVAC)
+        help_special(99,14,L_STARRULE,L_STARC)
+        key_badge(17,133,65,L_NEXT_WORD,8)
     else:
-        label(16,14,L_SPEC,10,1)
+        label(16,14,L_SPEC,UI_GOLD,1)
         label(16,30,L_BURST,5,1)
         label(16,44,L_WIDE,5,1)
         label(16,58,L_FULL,5,1)
-        label(16,74,L_COMBINE,6,1)
-        label(16,90,L_CONTROLS,5,1)
-        label(16,102,L_STARTP,6,1)
-        label(16,113,L_SELECTS,6,1)
-        label(16,124,L_HINT_HELP,6,1)
-        label(16,138,L_APLAY,10,1)
+        ui_rule(16,72,208)
+        label(16,79,L_CONTROLS,5,1)
+        label(16,91,L_STARTP,UI_MUTED,1)
+        label(16,103,L_SELECTS,UI_MUTED,1)
+        label(16,115,L_HINT_HELP,UI_MUTED,1)
+        key_badge(17,133,65,L_PLAY_WORD,8)
+    key_badge(119,133,66,L_BACK,UI_MUTED)
+def help_special(y,sprite,rule,effect):
+    rect(16,y,208,23,UI_INK)
+    rect(16,y,2,23,UI_BRASS)
+    blit_key(GEM+sprite*SPR,21,y+2)
+    label_fit(48,y+4,171,rule,5,1)
+    label_fit(48,y+14,171,effect,UI_MUTED,1)
 def draw_medal_target(x,y,q,rank):
     next=rank+1
     if next<2:next=2
@@ -2489,18 +2567,27 @@ def draw_medal_target(x,y,q,rank):
     return 1
 def draw_quests():
     dma(TITLEBG,FRAME,9600)
-    panel(8,6,224,148)
-    label(16,12,L_SELECTQ,10,1)
+    panel(8,6,224,145)
+    label_fit(16,13,205,L_SELECTQ,UI_GOLD,2)
+    ui_rule(16,31,208)
     m=get(K_QUEST_MENU)
+    unlocked=trial_unlocked()
     i=0
     while i<QUEST_COUNT:
-        x=17
+        x=16
         row=i
         if i>=6:
-            x=125
+            x=124
             row=i-6
-        y=28+row*12
+        y=37+row*10
         rank=quest_medal(i)
+        ink=5
+        if (i==11)&(unlocked==0):ink=UI_MUTED
+        if i==m:
+            rect(x,y-1,99,10,UI_ACTIVE)
+            rect(x,y-1,2,10,UI_GOLD)
+            ink=UI_GOLD
+        label_fit(x+6,y,78,quest_name(i),ink,1)
         if rank>0:
             color=14
             letter=66
@@ -2508,34 +2595,31 @@ def draw_quests():
                 color=7
                 letter=83
             if rank==3:
-                color=10
+                color=UI_GOLD
                 letter=71
-            glyph(x+88,y,letter,color,1)
-        ink=5
-        if (i==11)&(trial_unlocked()==0):ink=6
-        if i==m:
-            rect(x-5,y-1,4,8,10)
-            ink=10
-        label(x+3,y,quest_name(i),ink,1)
+            rect(x+86,y-1,10,9,UI_HEADER)
+            glyph(x+89,y,letter,color,1)
         i=i+1
-    if (m==11)&(trial_unlocked()==0):label(16,110,L_LOCKED_TRIAL,6,1)
+    rect(16,98,208,31,UI_INK)
+    ui_rule(16,98,208)
+    if (m==11)&(unlocked==0):
+        label_fit(22,109,194,L_LOCKED_TRIAL,UI_MUTED,1)
     else:
-        label(16,109,quest_description(m),6,1)
-        draw_medal_target(16,124,m,quest_medal(m))
-    glyph(16,140,65,8,1)
-    label(28,140,L_GO,8,1)
-    glyph(78,140,66,6,1)
-    label(90,140,L_BACK,6,1)
+        label_fit(22,104,194,quest_description(m),5,1)
+        draw_medal_target(22,117,m,quest_medal(m))
+    if (m!=11)|(unlocked!=0):key_badge(16,134,65,L_GO,8)
+    key_badge(83,134,66,L_BACK,UI_MUTED)
 def draw_quest_intro():
     draw_play()
     panel(22,33,196,94)
     q=get(K_QID)
-    label(32,43,quest_name(q),10,2)
-    label(32,62,quest_description(q),5,1)
+    label_fit(32,43,176,quest_name(q),UI_GOLD,2)
+    ui_rule(32,59,176)
+    label_fit(32,65,176,quest_description(q),5,1)
     if q==8:
-        label(32,77,L_FROST_HELP,6,1)
-        label(32,89,L_FROST_SPREAD,6,1)
-    if q==9:label(32,79,L_RELIC_HELP,6,1)
+        label_fit(32,79,176,L_FROST_HELP,UI_MUTED,1)
+        label_fit(32,89,176,L_FROST_SPREAD,UI_MUTED,1)
+    if q==9:label_fit(32,79,176,L_RELIC_HELP,UI_MUTED,1)
     if q==10:label(32,79,L_MIXED_HELP,6,1)
     if q==11:label(32,79,L_COMBO_HELP,6,1)
     if q==2:label(32,79,L_ICE_HELP,6,1)
@@ -2547,37 +2631,38 @@ def draw_quest_intro():
         label(32,89,L_MATCH_GOLD,6,1)
     if q==5:label(32,79,L_FLAMERULE,6,1)
     if q==6:label(32,79,L_STARRULE,6,1)
-    glyph(32,108,65,8,1)
-    label(44,108,L_GO,8,1)
-    glyph(100,108,66,6,1)
-    label(112,108,L_BACK,6,1)
+    key_badge(32,104,65,L_GO,8)
+    key_badge(104,104,66,L_BACK,UI_MUTED)
 def draw_pause():
     draw_play()
-    panel(32,28,176,108)
-    label(70,40,L_PAUSED,10,2)
-    glyph(58,78,65,10,1)
-    label(70,78,L_RESUME,5,1)
-    glyph(58,96,66,6,1)
-    label(70,96,L_QUIT,6,1)
-    label(58,113,L_PAUSE_SETTINGS,6,1)
+    panel(36,26,168,112)
+    center_label(42,40,156,L_PAUSED,UI_GOLD,2)
+    ui_rule(51,60,138)
+    key_badge(54,72,65,L_RESUME,8)
+    key_badge(54,92,66,L_QUIT,UI_MUTED)
+    key_badge(54,112,82,L_SETTINGS,UI_MUTED)
+def option_row(y,idx,enabled,active):
+    fill=UI_INK
+    if active:fill=UI_ACTIVE
+    rect(35,y,170,17,fill)
+    if active:rect(35,y,2,17,UI_GOLD)
+    label_fit(44,y+5,96,idx,5,1)
+    if enabled:
+        rect(157,y+3,38,11,UI_MINT_DARK)
+        center_label(158,y+5,36,L_ON,8,1)
+    else:
+        rect(157,y+3,38,11,UI_HEADER)
+        center_label(158,y+5,36,L_OFF,UI_MUTED,1)
 def draw_settings():
     dma(TITLEBG,FRAME,9600)
-    panel(24,24,192,112)
-    label(40,37,L_SETTINGS,10,2)
+    panel(24,21,192,116)
+    label_fit(36,34,168,L_SETTINGS,UI_GOLD,2)
+    ui_rule(36,53,168)
     row=get(K_SETTINGS_ROW)
-    rect(34,63+row*19,172,13,3)
-    label(43,66,L_EFFECTS,5,1)
-    label(43,85,L_AUTO_HINTS,5,1)
-    fx=L_OFF
-    hints=L_OFF
-    if get(K_SND):fx=L_ON
-    if get(K_AUTO_HINT):hints=L_ON
-    label(168,66,fx,10,1)
-    label(168,85,hints,10,1)
-    glyph(40,112,65,8,1)
-    label(52,112,L_TOGGLE,8,1)
-    glyph(120,112,66,6,1)
-    label(132,112,L_BACK,6,1)
+    option_row(61,L_EFFECTS,get(K_SND),row==0)
+    option_row(83,L_AUTO_HINTS,get(K_AUTO_HINT),row==1)
+    key_badge(37,112,65,L_TOGGLE,8)
+    key_badge(122,112,66,L_BACK,UI_MUTED)
 def victory_sparks(x,y,t):
     i=0
     while i<20:
@@ -2594,61 +2679,69 @@ def draw_over():
     remain=get(K_VICTORY)-get(K_CLOCK)
     if get(K_VICTORY):draw_board()
     if remain>0:victory_sparks(14,14,90-remain)
-    panel(26,23,188,114)
-    if remain>0:
-        sweep=30+divide((90-remain)*156,90)
-        rect(sweep,23,24,1,10)
-        rect(216-sweep,136,24,1,10)
+    panel(22,15,196,128)
     reason=get(K_REASON)
-    if reason==1:label(70,33,L_CLEARED,10,2)
-    elif reason==3:label(64,33,L_TIMEUP,10,2)
-    elif reason==4:label(64,33,L_ESCAPED,9,2)
-    elif reason==2:label(40,35,L_OUT,9,1)
-    else:label(70,33,L_FAILED,9,2)
-    label(43,56,L_SCORE,6,1)
+    title=L_FAILED
+    ink=9
+    if reason==1:
+        title=L_QUEST_CLEARED
+        ink=UI_GOLD
+    elif reason==3:
+        title=L_TIMEUP
+        ink=UI_GOLD
+    elif reason==4:title=L_ESCAPED
+    elif reason==2:title=L_OUT
+    if (get(K_KIND)!=3)&(get(K_NEW)!=0):
+        title=L_PERSONAL_BEST
+        ink=UI_GOLD
+    center_label(29,24,182,title,ink,2)
+    ui_rule(34,43,172)
+    rect(33,49,174,24,UI_INK)
+    label(40,57,L_SCORE,UI_MUTED,1)
+    number_right(200,54,get(K_SCORE),5,2)
+    if remain>0:
+        sweep=29+divide((90-remain)*152,90)
+        rect(sweep,15,24,1,UI_GOLD)
+        rect(211-sweep,142,24,1,UI_GOLD)
     if get(K_KIND)==3:
         q=get(K_QID)
-        if (q==0)|(q==7):
-            slash=number(137,56,get(K_SCORE),10)
-            glyph(slash,56,47,6,1)
-            number(slash+6,56,get(K_GOAL),5)
+        if (q==0)|(q==7):metric(40,80,201,L_GOAL,get(K_GOAL),5)
+        elif q==2:metric(40,80,201,L_ICE_LEFT,count_ice(),5)
         else:
-            number(137,56,get(K_SCORE),10)
-            if q==2:
-                label(43,77,L_ICE_LEFT,6,1)
-                number(137,77,count_ice(),5)
-            else:
-                if q>=8:
-                    draw_quest_goal(43,67)
-                    if (q==8)|(q==10):
-                        label(129,67,L_ICE_LEFT,6,1)
-                        number(129,77,count_ice(),5)
-                else:draw_quest_goal(43,70)
+            draw_quest_goal(40,77)
+            if (q==8)|(q==10):
+                label_fit(126,77,78,L_ICE_LEFT,UI_MUTED,1)
+                number(126,87,count_ice(),5)
         rank=get(K_RUN_MEDAL)
-        if rank>0:label(137,92,L_MEDAL_BRONZE+rank-1,10,1)
+        if rank>0:
+            medal_color=14
+            if rank==2:medal_color=7
+            if rank==3:medal_color=UI_GOLD
+            rect(125,96,78,10,UI_ACTIVE)
+            gem_dot(130,98,medal_color)
+            center_label(143,98,54,L_MEDAL_BRONZE+rank-1,medal_color,1)
         best=quest_medal(q)
-        if (best<3)|(rank<best):draw_medal_target(43,109,q,best)
+        if (best<3)|(rank<best):draw_medal_target(40,111,q,best)
     else:
-        number(137,56,get(K_SCORE),10)
-        label(43,72,L_PREV_BEST,6,1)
-        number(137,72,get(K_PREV_BEST),5)
-        label(43,87,L_BEST_CHAIN,6,1)
-        number(137,87,get(K_BEST_CHAIN),5)
+        metric(40,80,201,L_PREV_BEST,get(K_PREV_BEST),5)
+        metric(40,93,201,L_BEST_CHAIN,get(K_BEST_CHAIN),5)
         if get(K_NEW):
-            label(43,102,L_NEWBEST,10,1)
-            if get(K_NAME_PENDING):label(137,102,L_OPEN_INITIALS,8,1)
-            else:draw_initials(137,102,get(K_NAMES+get(K_KIND)),5)
-    label(43,121,L_RETRY,5,1)
+            if get(K_NAME_PENDING):key_badge(34,108,76,L_INITIALS,8)
+            else:draw_initials(40,111,get(K_NAMES+get(K_KIND)),UI_GOLD)
+    key_badge(34,126,65,L_RETRY_WORD,8)
+    key_badge(117,126,66,L_MENU,UI_MUTED)
 def draw_awards():
     dma(TITLEBG,FRAME,9600)
     panel(16,9,208,142)
-    label(30,19,L_AWARDS,10,2)
+    label_fit(29,17,151,L_AWARDS,UI_GOLD,2)
+    ui_rule(29,37,182)
     mask=get(K_AWARDS)
     count=0
     i=0
     while i<8:
         y=42+i*11
         color=6
+        if i&1:rect(25,y-1,189,10,UI_HEADER)
         if mask&(1<<i):
             color=8
             count=count+1
@@ -2659,27 +2752,28 @@ def draw_awards():
     slash=number(191,24,count,10)
     glyph(slash,24,47,6,1)
     number(slash+6,24,8,5)
-    glyph(29,136,66,6,1)
-    label(41,136,L_BACK,6,1)
+    key_badge(29,134,66,L_BACK,UI_MUTED)
 def draw_name_entry():
     dma(TITLEBG,FRAME,9600)
     panel(23,23,194,114)
-    label(43,34,L_NEWBEST,10,2)
-    number(157,40,get(K_SCORE),10)
+    label_fit(36,34,113,L_NEWBEST,UI_GOLD,2)
+    number_right(202,39,get(K_SCORE),5,1)
+    ui_rule(36,53,167)
     label(42,61,L_INITIALS,5,1)
     i=0
     while i<3:
         x=90+i*22
         c=5
+        rect(x-4,69,18,22,UI_INK)
         if i==get(K_NAME_POS):
             rect(x-3,71,16,20,3)
             rect(x-3,90,16,2,10)
             c=10
         glyph(x,74,initial_letter(get(K_NAME_EDIT),i),c,2)
         i=i+1
-    label(42,101,L_NAME_KEYS,6,1)
-    label(42,117,L_NAME_SAVE,8,1)
-    label(130,117,L_NAME_SKIP,6,1)
+    center_label(34,99,171,L_NAME_KEYS,UI_MUTED,1)
+    key_badge(42,114,65,L_SAVE_WORD,8)
+    key_badge(130,114,66,L_SKIP_WORD,UI_MUTED)
 def draw():
     mode=get(K_MODE)
     if mode==3:draw_play()

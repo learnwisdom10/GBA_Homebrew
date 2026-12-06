@@ -10,6 +10,8 @@ PALETTE = [
     "e4b6ff", "64148f", "d5d8ea", "f4f6ff", "8d93ad", "e6c83a", "fff3a8", "8a7010",
     "ff7a18", "ffe14a", "fff6c8", "5ce8ff", "ff4fd8", "d7f6ff", "8fd4ff", "ff5fa8",
     "ffe0f2", "6a6270", "3a3442", "b1a8b8", "2a1834", "14c88a", "102018", "ffd0a8",
+    "0b0916", "151327", "232039", "383151", "5c517a", "957044", "ffe09a", "1b493f",
+    "cec4e4", "2b1c34", "2c2745", "32294d", "40315c",
 ]
 
 LABELS = [
@@ -40,13 +42,16 @@ LABELS = [
     "MAKE A MATCH", "REACH A CHAIN OF 4", "REACH CLASSIC LEVEL 5",
     "SCORE 5000 IN BLITZ", "SCORE 10000 IN FRENZY", "CLEAR YOUR FIRST QUEST",
     "CLEAR GOLD MINE", "CLEAR ALL 8 ORIGINAL QUESTS", "AWARD EARNED",
-    "ENTER INITIALS", "UP/DOWN A-Z  LEFT/RIGHT SLOT", "A SAVE", "B SKIP", "L INITIALS",
+    "ENTER INITIALS", "UP/DOWN A-Z   LEFT/RIGHT SLOT", "A SAVE", "B SKIP", "L INITIALS",
     "FROST CORE", "RELIC RUN", "FROZEN ORE", "COMBO LAB",
     "BREAK CORE AND CLEAR ICE", "DROP RELIC TO THE EXIT", "CLEAR ICE AND MATCH 2 GOLD", "COMBINE TWO SPECIALS",
-    "MATCH BESIDE CORE TO HIT IT", "CLEAR ROCKS AND GEMS BELOW IT", "MATCH BESIDE ROCKS FOR GOLD", "SET UP A FLAME AND STAR SWAP",
+    "MATCH BESIDE CORE TO HIT IT", "CLEAR THE TILES BELOW IT", "MATCH BESIDE ROCKS FOR GOLD", "SET UP A FLAME AND STAR SWAP",
     "CLEAR 3 QUESTS TO UNLOCK", "BRONZE", "SILVER", "GOLD",
     "SILVER", "GOLD", "MOVES LEFT", "SEC LEFT", "MOVES MAX", "GOLD EARNED",
     "RELIC", "CORE HITS", "COMBOS", "CHAIN MIN", "CORE SPREADS ICE IN 3 MOVES",
+    "MATCH 3 ARCADE", "RECORD", "RULES AND COMBOS", "SOUND AND HINTS",
+    "MENU", "RETRY", "QUEST CLEARED", "PERSONAL BEST", "EFFECTS OFF", "SAVE", "SKIP",
+    "NEXT", "PLAY",
 ]
 
 # Sparse pulse bass on its own hardware channel.
@@ -266,29 +271,45 @@ def build_gems():
     return blob, frames
 
 
-def make_title(frames):
-    im = Image.new("L", (240, 160), 1)
+def make_title():
+    im = Image.new("L", (240, 160), 48)
     d = ImageDraw.Draw(im)
-    for y in range(160):
-        d.line((0, y, 239, y), fill=44 if y >= 74 else 1)
-    d.rectangle((0, 0, 239, 159), outline=4)
-    d.rectangle((3, 3, 236, 156), outline=3)
-    d.rectangle((12, 74, 228, 152), fill=44, outline=4)
-    d.rectangle((12, 74, 228, 76), fill=10)
+    bands = (48, 49, 50, 58, 59, 60, 59, 58, 50, 49)
+    for row, color in enumerate(bands):
+        start = row * 6
+        d.rectangle((1, start, 238, start + 5), fill=color)
+    for x, y in ((12, 13), (28, 47), (42, 10), (63, 14), (179, 13), (212, 49), (228, 15)):
+        d.line((x - 1, y, x + 1, y), fill=52)
+        d.point((x, y - 1), fill=53)
+    d.rectangle((1, 1, 238, 158), outline=52)
+    d.rectangle((11, 62, 109, 145), fill=50, outline=52)
+    d.rectangle((114, 62, 229, 145), fill=50, outline=52)
+    d.line((11, 62, 109, 62), fill=53)
+    d.line((114, 62, 229, 62), fill=53)
     return im
-
-
 def make_board():
     im = Image.new("L", (240, 160), 2)
     d = ImageDraw.Draw(im)
-    d.rectangle((161, 0, 239, 159), fill=44)
-    d.line((160, 0, 160, 159), fill=4)
-    d.line((161, 0, 239, 0), fill=4)
-    d.line((239, 0, 239, 159), fill=4)
-    d.line((161, 159, 239, 159), fill=4)
+    d.rectangle((160, 0, 239, 159), fill=49)
+    d.line((160, 0, 160, 159), fill=53)
+    d.line((239, 0, 239, 159), fill=52)
+    d.rectangle((161, 0, 238, 22), fill=58)
+    d.line((164, 3, 235, 3), fill=53)
+    d.line((165, 56, 234, 56), fill=52)
+    d.line((165, 122, 234, 122), fill=52)
+    d.rectangle((164, 138, 235, 156), fill=58)
     return im
 
 
+def grid_gems(frames):
+    strips = []
+    for frame in frames:
+        tile = frame.copy()
+        d = ImageDraw.Draw(tile)
+        d.line((19, 0, 19, 19), fill=57)
+        d.line((0, 19, 19, 19), fill=57)
+        strips.append(tile.tobytes())
+    return b"".join(strips)
 def reg(n):
     if not n:
         return 0
@@ -409,6 +430,8 @@ def assets():
     for ch, pat in glyphs:
         put(0x200 + ord(ch) * 8, bytes.fromhex(pat))
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /+-")
+    if 0x1B600 + len(LABELS) * 32 > 0x1D000:
+        raise SystemExit("labels overlap the grid sprites")
     for i, s in enumerate(LABELS):
         if len(s) > 31 or any(ch not in allowed for ch in s):
             raise SystemExit("bad label %d %r" % (i, s))
@@ -423,8 +446,9 @@ def assets():
     put(0x3800, quest_boards())
     blob, frames = build_gems()
     put(0x4000, blob)
-    put(0x8000, make_title(frames).tobytes())
+    put(0x8000, make_title().tobytes())
     put(0x12000, make_board().tobytes())
+    put(0x1D000, grid_gems(frames))
     return b
 
 
