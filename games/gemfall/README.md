@@ -2,7 +2,7 @@
 
 An original match-3 for the Game Boy Advance. It is not Bejeweled. The rules are written from public descriptions of classic match-3 play (lines of three, cascades, line-of-four and line-of-five specials, L and T specials, timed and relaxed modes, and short trials). No PopCap code, name, or art is included.
 
-Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy, and Zen scores, cleared quests, and settings. Existing saves retain their records.
+Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy, and Zen scores and their three-letter initials, cleared quests, eight achievements, and settings. Existing saves retain their records. Achievements that can be determined from an older save are credited automatically.
 
 ## Play
 
@@ -35,6 +35,10 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 | L or R | Highlight a valid swap. Automatic hints appear after five idle seconds and can be disabled in Settings. R opens Settings from pause. |
 | Start | Pause at any point during play. A resumes. B returns to the title or the quest list. |
 | Select | Toggle music. Use Settings to toggle effects separately. |
+
+## Records and achievements
+
+Press R on the title screen to see the achievements and their requirements. For a new high score, enter initials from the results screen or when leaving the run. Up and Down change the letter, and Left and Right move between slots. A saves initials and B skips. The high score is saved either way.
 
 ## Rebuild
 

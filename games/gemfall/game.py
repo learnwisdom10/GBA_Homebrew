@@ -12,7 +12,7 @@ FRAME=33554432
 S=33652736
 SRAM=234881024
 GEM=134299648
-LAB=134293504
+LAB=134395392
 MUS=134296832
 SFX=134297088
 TITLEBG=134316032
@@ -104,7 +104,15 @@ K_BEST_CHAIN=865
 K_VICTORY=866
 K_ICE_LEVEL=867
 K_SETTINGS_RETURN=868
-K_STATE_END=869
+K_AWARDS=869
+K_AWARD_UNTIL=870
+K_NAMES=871
+K_LAST_NAME=876
+K_NAME_EDIT=877
+K_NAME_POS=878
+K_NAME_DEST=879
+K_NAME_PENDING=880
+K_STATE_END=881
 K_B=80
 K_O=160
 K_M=240
@@ -204,6 +212,15 @@ L_BEST_CHAIN=100
 L_ICE_LEFT=101
 L_ICE_LEVEL=102
 L_PAUSE_SETTINGS=103
+L_AWARDS=104
+L_OPEN_AWARDS=105
+L_AWARD_FIRST=106
+L_AWARD_EARNED=114
+L_INITIALS=115
+L_NAME_KEYS=116
+L_NAME_SAVE=117
+L_NAME_SKIP=118
+L_OPEN_INITIALS=119
 def get(i):
     return rw(S+(i<<2))
 def setv(i,v):
@@ -795,6 +812,7 @@ def tally(extra):
     if bonus>0:setv(K_SPN,1)
     else:setv(K_SPN,0)
     add_score(pts)
+    update_awards(1)
     setv(K_LAST,pts)
     setv(K_POPV,pts)
     setv(K_POPX,px)
@@ -1084,9 +1102,14 @@ def write32(o,v):
     wb(SRAM+o+1,(v>>8)&255)
     wb(SRAM+o+2,(v>>16)&255)
     wb(SRAM+o+3,(v>>24)&255)
+def read16(o):
+    return rb(SRAM+o)|(rb(SRAM+o+1)<<8)
+def write16(o,v):
+    wb(SRAM+o,v&255)
+    wb(SRAM+o+1,(v>>8)&255)
 def save_sram():
     wb(SRAM,165)
-    wb(SRAM+1,3)
+    wb(SRAM+1,4)
     write32(2,get(K_BC))
     write32(6,get(K_BB))
     write32(10,get(K_BZ))
@@ -1095,11 +1118,17 @@ def save_sram():
     wb(SRAM+22,get(K_BGM))
     wb(SRAM+23,get(K_SND))
     wb(SRAM+24,get(K_AUTO_HINT))
+    wb(SRAM+25,get(K_AWARDS))
+    i=0
+    while i<5:
+        write16(26+i*2,get(K_NAMES+i))
+        i=i+1
+    write16(36,get(K_LAST_NAME))
 def load_sram():
     if rb(SRAM)!=165:return 0
     v=rb(SRAM+1)
     if v==0:return 0
-    if v>3:return 0
+    if v>4:return 0
     setv(K_BC,read32(2))
     setv(K_BB,read32(6))
     setv(K_BZ,read32(10))
@@ -1111,6 +1140,14 @@ def load_sram():
     if v>=3:
         setv(K_SND,rb(SRAM+23)!=0)
         setv(K_AUTO_HINT,rb(SRAM+24)!=0)
+    if v>=4:
+        setv(K_AWARDS,rb(SRAM+25))
+        i=0
+        while i<5:
+            setv(K_NAMES+i,read16(26+i*2))
+            i=i+1
+        setv(K_LAST_NAME,read16(36))
+    update_awards(0)
     return 1
 def best_score(kind):
     if kind==0:return get(K_BC)
@@ -1118,6 +1155,29 @@ def best_score(kind):
     if kind==2:return get(K_BZ)
     if kind==4:return get(K_BF)
     return 0
+def update_awards(announce):
+    old=get(K_AWARDS)
+    mask=old
+    q=get(K_QMASK)
+    kind=get(K_KIND)
+    score=get(K_SCORE)
+    blitz=get(K_BB)
+    frenzy=get(K_BF)
+    if (kind==1)&(score>blitz):blitz=score
+    if (kind==4)&(score>frenzy):frenzy=score
+    if (score>0)|(get(K_BC)>0)|(blitz>0)|(get(K_BZ)>0)|(frenzy>0)|(q!=0):mask=mask|1
+    if get(K_BEST_CHAIN)>=4:mask=mask|2
+    if (kind==0)&(get(K_LEVEL)>=5):mask=mask|4
+    if blitz>=5000:mask=mask|8
+    if frenzy>=10000:mask=mask|16
+    if q!=0:mask=mask|32
+    if q&16:mask=mask|64
+    if (q&255)==255:mask=mask|128
+    if mask!=old:
+        setv(K_AWARDS,mask)
+        if announce:
+            setv(K_AWARD_UNTIL,get(K_CLOCK)+135)
+            save_sram()
 def consider_best():
     k=get(K_KIND)
     s=get(K_SCORE)
@@ -1139,6 +1199,9 @@ def consider_best():
             setv(K_BF,s)
             ch=1
     if ch:
+        if get(K_NEW)==0:
+            setv(K_NAMES+k,0)
+            setv(K_NAME_PENDING,1)
         setv(K_NEW,1)
         save_sram()
 def sfx(kind):
@@ -1184,6 +1247,7 @@ def end_game(reason):
     if (reason==1)&(get(K_KIND)==3):
         q=get(K_QID)
         setv(K_QMASK,get(K_QMASK)|(1<<q))
+        update_awards(1)
         save_sram()
     if (reason==1)|((get(K_NEW)!=0)&(get(K_KIND)!=3)):
         setv(K_VICTORY,get(K_CLOCK)+90)
@@ -1208,6 +1272,7 @@ def level_check():
         setv(K_LVF,50)
         setv(K_ICE_LEVEL,0)
         if mod(get(K_LEVEL),3)==0:ice_patch()
+        update_awards(1)
         sfx(10)
         guard=guard+1
 def settle():
@@ -1558,6 +1623,9 @@ def input_play(keys,hit,direction_changed):
     if hit&1:press_a()
     return 1
 def update_title(hit):
+    if hit&256:
+        setv(K_MODE,8)
+        return 0
     if hit&64:
         m=get(K_MENU)-1
         if m<0:m=6
@@ -1642,14 +1710,60 @@ def update_pause(hit):
         return 0
     if hit&2:
         consider_best()
-        leave_run()
+        if get(K_NAME_PENDING):open_initials(0)
+        else:leave_run()
     elif (hit&1)|(hit&8):
         sfx(2)
         setv(K_MODE,3)
     if hit&4:toggle_music()
+def update_award_screen(hit):
+    if (hit&2)|(hit&256):setv(K_MODE,0)
+    if hit&4:toggle_music()
+def open_initials(destination):
+    setv(K_NAME_DEST,destination)
+    setv(K_NAME_POS,0)
+    name=get(K_LAST_NAME)
+    if name==0:name=1057
+    setv(K_NAME_EDIT,name)
+    setv(K_MODE,9)
+def update_initials(hit):
+    dest=get(K_NAME_DEST)
+    if (hit&1)|(hit&2):
+        if hit&1:
+            name=get(K_NAME_EDIT)
+            setv(K_NAMES+get(K_KIND),name)
+            setv(K_LAST_NAME,name)
+            save_sram()
+        setv(K_NAME_PENDING,0)
+        if dest==3:start_run(get(K_KIND),get(K_QID))
+        else:setv(K_MODE,dest)
+        return 1
+    pos=get(K_NAME_POS)
+    if ((hit&32)!=0)&(pos>0):pos=pos-1
+    if ((hit&16)!=0)&(pos<2):pos=pos+1
+    setv(K_NAME_POS,pos)
+    if hit&192:
+        shift=pos*5
+        name=get(K_NAME_EDIT)
+        letter=(name>>shift)&31
+        if hit&64:
+            letter=letter+1
+            if letter>26:letter=1
+        else:
+            letter=letter-1
+            if letter<1:letter=26
+        setv(K_NAME_EDIT,(name^(((name>>shift)&31)<<shift))|(letter<<shift))
+    return 0
 def update_over(hit):
-    if hit&2:leave_run()
-    elif (hit&1)|(hit&8):start_run(get(K_KIND),get(K_QID))
+    pending=get(K_NAME_PENDING)
+    if hit&2:
+        if pending:open_initials(0)
+        else:leave_run()
+    elif (hit&1)|(hit&8):
+        if pending:open_initials(3)
+        else:start_run(get(K_KIND),get(K_QID))
+    elif hit&512:
+        if pending:open_initials(5)
     if hit&4:toggle_music()
 def read_input(frame):
     direction_changed=0
@@ -1675,6 +1789,8 @@ def read_input(frame):
         elif mode==5:update_over(hit)
         elif mode==6:update_quest_intro(hit)
         elif mode==7:update_settings(hit)
+        elif mode==8:update_award_screen(hit)
+        elif mode==9:update_initials(hit)
         elif mode==2:update_quest(hit)
         elif mode==1:update_help(hit)
         else:update_title(hit)
@@ -1685,6 +1801,8 @@ def start_run(kind,q):
     setv(K_QID,q)
     setv(K_SCORE,0)
     setv(K_PREV_BEST,best_score(kind))
+    setv(K_NAME_PENDING,0)
+    setv(K_AWARD_UNTIL,0)
     setv(K_BEST_CHAIN,0)
     setv(K_VICTORY,0)
     setv(K_ICE_LEVEL,0)
@@ -2079,6 +2197,7 @@ def draw_hud():
     if get(K_NOMV)>0:
         panel(16,66,128,22)
         label(28,72,L_SHUFFLE,10,1)
+    if (get(K_SEL)==0)&(get(K_CLOCK)<get(K_AWARD_UNTIL)):label(x,131,L_AWARD_EARNED,10,1)
     if show_hint():label(x,148,L_HINT_SWAP,8,1)
     elif get(K_SEL)==0:label(x,148,L_HINT_KEY,6,1)
 def draw_play():
@@ -2102,6 +2221,15 @@ def gem_dot(x,y,c):
     rect(x+1,y+4,4,1,c)
     rect(x+2,y+5,2,1,c)
     return 1
+def initial_letter(name,slot):
+    letter=(name>>(slot*5))&31
+    if (letter<1)|(letter>26):return 45
+    return 64+letter
+def draw_initials(x,y,name,c):
+    i=0
+    while i<3:
+        glyph(x+i*6,y,initial_letter(name,i),c,1)
+        i=i+1
 def draw_title():
     dma(TITLEBG,FRAME,9600)
     parade()
@@ -2141,6 +2269,11 @@ def draw_title():
     if m<4:
         label(136,108,L_BEST,6,1)
         number(136,120,best,10)
+        best_kind=m
+        if m==2:best_kind=4
+        if m==3:best_kind=2
+        if best>0:draw_initials(178,120,get(K_NAMES+best_kind),5)
+    label(136,140,L_OPEN_AWARDS,8,1)
     if get(K_BGM):label(150,62,L_SNDON,8,1)
     else:label(150,62,L_SNDOFF,9,1)
 def draw_help():
@@ -2275,8 +2408,52 @@ def draw_over():
         number(137,72,get(K_PREV_BEST),5)
         label(43,87,L_BEST_CHAIN,6,1)
         number(137,87,get(K_BEST_CHAIN),5)
-        if get(K_NEW):label(43,102,L_NEWBEST,10,1)
+        if get(K_NEW):
+            label(43,102,L_NEWBEST,10,1)
+            if get(K_NAME_PENDING):label(137,102,L_OPEN_INITIALS,8,1)
+            else:draw_initials(137,102,get(K_NAMES+get(K_KIND)),5)
     label(43,121,L_RETRY,5,1)
+def draw_awards():
+    dma(TITLEBG,FRAME,9600)
+    panel(16,9,208,142)
+    label(30,19,L_AWARDS,10,2)
+    mask=get(K_AWARDS)
+    count=0
+    i=0
+    while i<8:
+        y=42+i*11
+        color=6
+        if mask&(1<<i):
+            color=8
+            count=count+1
+            gem_dot(29,y,color)
+        else:outline(30,y,5,4)
+        label(43,y,L_AWARD_FIRST+i,color,1)
+        i=i+1
+    slash=number(191,24,count,10)
+    glyph(slash,24,47,6,1)
+    number(slash+6,24,8,5)
+    glyph(29,136,66,6,1)
+    label(41,136,L_BACK,6,1)
+def draw_name_entry():
+    dma(TITLEBG,FRAME,9600)
+    panel(23,23,194,114)
+    label(43,34,L_NEWBEST,10,2)
+    number(157,40,get(K_SCORE),10)
+    label(42,61,L_INITIALS,5,1)
+    i=0
+    while i<3:
+        x=90+i*22
+        c=5
+        if i==get(K_NAME_POS):
+            rect(x-3,71,16,20,3)
+            rect(x-3,90,16,2,10)
+            c=10
+        glyph(x,74,initial_letter(get(K_NAME_EDIT),i),c,2)
+        i=i+1
+    label(42,101,L_NAME_KEYS,6,1)
+    label(42,117,L_NAME_SAVE,8,1)
+    label(130,117,L_NAME_SKIP,6,1)
 def draw():
     mode=get(K_MODE)
     if mode==3:draw_play()
@@ -2284,6 +2461,8 @@ def draw():
     elif mode==5:draw_over()
     elif mode==6:draw_quest_intro()
     elif mode==7:draw_settings()
+    elif mode==8:draw_awards()
+    elif mode==9:draw_name_entry()
     elif mode==2:draw_quests()
     elif mode==1:draw_help()
     else:draw_title()

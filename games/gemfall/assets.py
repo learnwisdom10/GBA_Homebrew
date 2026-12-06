@@ -36,6 +36,11 @@ LABELS = [
     "L/R HINT", "L/R SHOWS A HINT", "SWAP THESE",
     "SETTINGS", "EFFECTS", "AUTO HINTS", "ON", "OFF", "PREV BEST",
     "LONGEST CHAIN", "ICE REMAINING", "ICE ON BOARD", "R SETTINGS",
+    "ACHIEVEMENTS", "R AWARDS",
+    "MAKE A MATCH", "REACH A CHAIN OF 4", "REACH CLASSIC LEVEL 5",
+    "SCORE 5000 IN BLITZ", "SCORE 10000 IN FRENZY", "CLEAR YOUR FIRST QUEST",
+    "CLEAR GOLD MINE", "CLEAR ALL 8 QUESTS", "AWARD EARNED",
+    "ENTER INITIALS", "UP/DOWN A-Z  LEFT/RIGHT SLOT", "A SAVE", "B SKIP", "L INITIALS",
 ]
 
 # Sparse pulse bass on its own hardware channel.
@@ -350,12 +355,10 @@ def assets():
     for ch, pat in glyphs:
         put(0x200 + ord(ch) * 8, bytes.fromhex(pat))
     allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /+-")
-    if 0x2800 + len(LABELS) * 32 > 0x3500:
-        raise SystemExit("too many labels")
     for i, s in enumerate(LABELS):
         if len(s) > 31 or any(ch not in allowed for ch in s):
             raise SystemExit("bad label %d %r" % (i, s))
-        put(0x2800 + i * 32, s.encode() + b"\0")
+        put(0x1B600 + i * 32, s.encode() + b"\0")
     if len(BASS) != 64:
         raise SystemExit("music")
     music = bytearray()
