@@ -20,7 +20,7 @@ class Function:
         self.lines = []
         self.count = 0
         args = [a.arg for a in n.args.args]
-        self.lines.append("define i32 @" + n.name + "(" + ", ".join("i32 %in_" + x for x in args) + ") nounwind {")
+        self.lines.append("define i32 @" + n.name + "(" + ", ".join("i32 %in_" + x for x in args) + ') nounwind "no-jump-tables"="true" {')
         variables = sorted(set(args) | {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)})
         for x in variables:
             self.emit("%p_" + x + " = alloca i32")

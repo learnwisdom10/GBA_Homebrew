@@ -16,6 +16,8 @@ def s32(v):
 
 
 def rb(a):
+    if game.ART <= a < game.ART + len(ART):
+        return ART[a - game.ART]
     if a < 0 or a >= len(MEM):
         return 0
     return MEM[a]
@@ -413,6 +415,47 @@ wipe()
 game.load_sram()
 check("old saves retain records and credit historical achievements",
       game.get(game.K_BB) == 5200 and game.get(game.K_AWARDS) == 233)
+
+check("legacy clears are bronze and unlock Combo Lab", game.quest_medal(4) == 1 and game.trial_unlocked())
+routes = {
+    8: ((2, 4, 3, 4), (3, 4, 4, 4), (2, 4, 3, 4)),
+    9: ((3, 2, 3, 3), (1, 6, 1, 7), (0, 3, 1, 3), (1, 3, 1, 4),
+        (1, 3, 2, 3), (2, 4, 2, 5), (1, 5, 2, 5), (2, 3, 2, 4),
+        (6, 3, 7, 3), (2, 1, 3, 1), (6, 2, 7, 2), (3, 1, 4, 1),
+        (4, 3, 5, 3), (1, 1, 1, 2), (1, 4, 1, 5), (2, 4, 3, 4), (3, 5, 4, 5)),
+    10: ((1, 6, 1, 7), (3, 6, 3, 7), (1, 0, 1, 1), (6, 4, 7, 4), (1, 2, 1, 3)),
+    11: ((1, 6, 1, 7), (2, 2, 3, 2)),
+}
+for quest, route in routes.items():
+    wipe()
+    game.start_run(3, quest)
+    playable = game.has_move() and not game.analyze()
+    for move in route:
+        playable = playable and game.begin_swap(*move)
+        for _ in range(500):
+            game.update_play(0, 0)
+            if not (game.get(game.K_ANIM) or game.get(game.K_PHASE)):
+                break
+    check(f"quest {quest} can earn gold using legal swaps and celebrate",
+          playable and game.get(game.K_REASON) == 1 and game.quest_medal(quest) == 3
+          and game.get(game.K_VICTORY) > game.get(game.K_CLOCK))
+wipe()
+game.load_sram()
+check("gold medals survive SRAM reload", game.quest_medal(11) == 3)
+wipe()
+game.start_run(3, 8)
+ice = game.count_ice()
+for _ in range(3):
+    game.step_frost()
+check("three untouched turns grow exactly one ice layer", game.count_ice() == ice + 1)
+game.crack_at(3, 3)
+game.crack_at(3, 3)
+check("a hit resets the core countdown and counts once", game.get(game.K_FROST_HP) == 2 and game.get(game.K_FROST_TURNS) == 3)
+wipe()
+game.setv(game.K_MODE, 2)
+game.setv(game.K_QUEST_MENU, 11)
+game.update_quest(1)
+check("Combo Lab is locked on a fresh save", game.get(game.K_MODE) == 2)
 
 print("fails", fails)
 raise SystemExit(fails)
