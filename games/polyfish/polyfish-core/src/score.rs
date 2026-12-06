@@ -50,7 +50,8 @@ pub fn tribe_score(state: &GameState, player: u8) -> i32 {
     score += explored * EXPLORED;
     for unit in &state.units {
         if unit.alive && unit.owner == player {
-            score += unit_score(unit.kind.stat().cost, unit.converted);
+            let passenger = if unit.kind.has(SK_FLOAT) {unit.passenger.stat().cost} else {0};
+            score += unit_score(unit.kind.stat().cost + passenger, unit.converted);
         }
     }
     let bits = state.players[player as usize].techs;
@@ -118,6 +119,9 @@ mod tests {
         g.tiles[1].structure = Structure::Temple;
         g.tiles[1].temple_level = 2;
         g.units[0] = Unit {
+            home: 255,
+            passenger: UnitKind::Warrior,
+            kills: 0,
             kind: UnitKind::Warrior,
             owner: 0,
             tile: 0,

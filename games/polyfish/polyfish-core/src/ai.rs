@@ -75,42 +75,31 @@ impl AiThink {
     pub fn begin(&mut self, state: &GameState, difficulty: Difficulty) {
         *self = Self::idle();
         self.difficulty = difficulty;
-        let mut buf = [Action::EndTurn; 96];
-        let n = rules::legal_actions(state, &mut buf);
-        // Keep a diverse prefix: score every legal action but only retain the
-        // best CAP, always including EndTurn.
-        let mut kept = 0usize;
-        let mut best_end = 0usize;
-        let mut saw_end = false;
-        for i in 0..n {
-            let s = heuristic(state, buf[i]) as i16;
-            if matches!(buf[i], Action::EndTurn) {
-                saw_end = true;
-                best_end = i;
-            }
-            if kept < CAP {
-                self.actions[kept] = buf[i];
-                self.scores[kept] = s;
+        // Reserve a pass, then retain the highest-scoring legal candidates across the whole board.
+        self.actions[0] = Action::EndTurn;
+        self.scores[0] = heuristic(state, Action::EndTurn) as i16;
+        let mut kept = 1;
+        rules::visit_actions(state, |action| {
+            let score = heuristic(state, action) as i16;
+            let slot = if kept < CAP {
                 kept += 1;
+                kept - 1
             } else {
-                let mut worst = 0usize;
-                for k in 1..CAP {
-                    if self.scores[k] < self.scores[worst] {
-                        worst = k;
-                    }
+                let worst = (1..CAP).min_by_key(|&i| self.scores[i]).unwrap();
+                if score <= self.scores[worst] {
+                    return;
                 }
-                if s > self.scores[worst] && !matches!(self.actions[worst], Action::EndTurn) {
-                    self.actions[worst] = buf[i];
-                    self.scores[worst] = s;
-                }
-            }
-        }
-        if saw_end && !self.actions.iter().take(kept).any(|a| matches!(a, Action::EndTurn)) && kept > 0 {
-            self.actions[kept - 1] = buf[best_end];
-            self.scores[kept - 1] = heuristic(state, buf[best_end]) as i16;
-        }
+                worst
+            };
+            self.actions[slot] = action;
+            self.scores[slot] = score;
+        });
         self.count = kept as u8;
-        self.phase = if kept == 0 { AiPhase::Ready } else { AiPhase::Thinking };
+        self.phase = if kept == 0 {
+            AiPhase::Ready
+        } else {
+            AiPhase::Thinking
+        };
         self.best_score = i32::MIN;
         self.index = 0;
         if kept == 0 {
@@ -218,15 +207,27 @@ fn lookahead(scratch: &GameState, pov: u8) -> i32 {
 
 fn eval(state: &GameState, player: u8) -> i32 {
     let p = &state.players[player as usize];
-    let cities = state.cities.iter().filter(|c| c.alive && c.owner == player).count() as i32;
-    let units = state.units.iter().filter(|u| u.alive && u.owner == player).count() as i32;
+    let cities = state
+        .cities
+        .iter()
+        .filter(|c| c.alive && c.owner == player)
+        .count() as i32;
+    let units = state
+        .units
+        .iter()
+        .filter(|u| u.alive && u.owner == player)
+        .count() as i32;
     let levels: i32 = state
         .cities
         .iter()
         .filter(|c| c.alive && c.owner == player)
         .map(|c| c.level as i32)
         .sum();
-    rules::income_of(state, player) * 20 + cities * 120 + units * 15 + levels * 10 + p.stars as i32
+    rules::income_of(state, player) * 20
+        + cities * 120
+        + units * 15
+        + levels * 10
+        + p.stars as i32
         + tribe_score(state, player) / 20
 }
 
@@ -234,7 +235,9 @@ fn eval(state: &GameState, player: u8) -> i32 {
 pub fn heuristic(state: &GameState, action: Action) -> i32 {
     let pov = state.current;
     match action {
-        Action::Capture { .. } => 50,
+        Action::Promote { .. } => 57,
+        Action::Upgrade { .. } => 44,
+        Action::Capture { .. } => 60,
         Action::Reward { kind, .. } => match kind {
             0 | 1 | 3 => 48,
             _ => 30,
@@ -265,9 +268,19 @@ pub fn heuristic(state: &GameState, action: Action) -> i32 {
         }
         Action::Move { uid, to } => {
             let from = state.units[uid as usize].tile as usize;
+            if state.tiles[from].structure == Structure::City && state.tiles[from].owner != pov
+                || matches!(
+                    state.tiles[from].structure,
+                    Structure::Village | Structure::Ruin
+                )
+            {
+                return -12;
+            }
             let goals = goal_distance(state, pov, to as usize);
             let was = goal_distance(state, pov, from);
-            if goals < was {
+            if was == 0 {
+                -8
+            } else if goals < was {
                 42
             } else if reveals_fog(state, pov, to as usize) {
                 32
@@ -278,9 +291,21 @@ pub fn heuristic(state: &GameState, action: Action) -> i32 {
         Action::Harvest { .. } => 40,
         Action::Build { .. } => 34,
         Action::Train { .. } => {
-            let units = state.units.iter().filter(|u| u.alive && u.owner == pov).count();
-            let cities = state.cities.iter().filter(|c| c.alive && c.owner == pov).count();
-            if units <= cities { 38 } else { 18 }
+            let units = state
+                .units
+                .iter()
+                .filter(|u| u.alive && u.owner == pov)
+                .count();
+            let cities = state
+                .cities
+                .iter()
+                .filter(|c| c.alive && c.owner == pov)
+                .count();
+            if units <= cities {
+                38
+            } else {
+                18
+            }
         }
         Action::Research { tech } => {
             let tier = TECHS[tech as usize].tier;
@@ -303,7 +328,9 @@ fn goal_distance(state: &GameState, pov: u8, tile: usize) -> i32 {
         }
         let interesting = t.structure == crate::data::Structure::Village
             || t.structure == crate::data::Structure::Ruin
-            || state.city_at(i).is_some_and(|c| state.cities[c].owner != pov);
+            || state
+                .city_at(i)
+                .is_some_and(|c| state.cities[c].owner != pov);
         if interesting {
             let d = chebyshev(tile, i, state.size);
             if d < best {
@@ -337,7 +364,12 @@ mod tests {
 
     #[test]
     fn easy_normal_expert_all_return_a_legal_move() {
-        let state = generate(MapSize::Tiny, MapType::Continents, [Tribe::Imperius, Tribe::Oumaji], 4);
+        let state = generate(
+            MapSize::Tiny,
+            MapType::Continents,
+            [Tribe::Imperius, Tribe::Oumaji],
+            4,
+        );
         let mut scratch = state;
         for diff in [Difficulty::Easy, Difficulty::Normal, Difficulty::Expert] {
             let mut ai = AiThink::idle();

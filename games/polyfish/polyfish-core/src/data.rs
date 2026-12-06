@@ -5,9 +5,9 @@ pub const MAX_SIZE: i32 = 14;
 pub const MAX_TILES: usize = 196;
 pub const MAX_UNITS: usize = 64;
 pub const MAX_CITIES: usize = 16;
-pub const MAX_TURNS: u16 = 30;
+pub const MAX_TURNS: u16 = 50;
 pub const STAR_CAP: i32 = 50;
-pub const N_TECHS: usize = 24;
+pub const N_TECHS: usize = 25;
 pub const N_TRIBES: usize = 12;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -365,6 +365,7 @@ pub const TECH_SAILING: u8 = 20;
 pub const TECH_NAVIGATION: u8 = 21;
 pub const TECH_RAMMING: u8 = 22;
 pub const TECH_AQUATISM: u8 = 23;
+pub const TECH_SPIRITUALISM: u8 = 24;
 
 pub struct TechInfo {
     pub name: &'static str,
@@ -397,6 +398,7 @@ pub const TECHS: [TechInfo; N_TECHS] = [
     TechInfo { name: "NAVIGATION", tier: 3, requires: Some(TECH_SAILING) },
     TechInfo { name: "RAMMING", tier: 2, requires: Some(TECH_FISHING) },
     TechInfo { name: "AQUATISM", tier: 3, requires: Some(TECH_RAMMING) },
+    TechInfo { name: "SPIRITUALISM", tier: 3, requires: Some(TECH_ARCHERY) },
 ];
 
 /// `4 + cities * tier`, with Philosophy's 33% discount (`ceil(cost * 0.66)`).
@@ -428,16 +430,9 @@ pub fn starting_techs(tribe: Tribe) -> u32 {
         Tribe::Luxidoor => &[],
     };
     for &leaf in leafs {
-        grant_chain(&mut bits, leaf);
+        bits |= 1 << leaf;
     }
     bits
-}
-
-fn grant_chain(bits: &mut u32, tech: u8) {
-    if let Some(req) = TECHS[tech as usize].requires {
-        grant_chain(bits, req);
-    }
-    *bits |= 1 << tech;
 }
 
 pub fn has_tech(bits: u32, tech: u8) -> bool {

@@ -170,7 +170,7 @@ pub fn generate(size: MapSize, map_type: MapType, tribes: [Tribe; 2], seed: u32)
         g.players[p as usize].alive = true;
         g.players[p as usize].stars = tribe.starting_stars() as i16;
         g.players[p as usize].techs = starting_techs(*tribe);
-        g.players[p as usize].opened = false;
+        g.players[p as usize].opened = p == 0;
         let cap = caps[p as usize];
         let mut city = City::empty();
         city.alive = true;
@@ -195,6 +195,7 @@ pub fn generate(size: MapSize, map_type: MapType, tribes: [Tribe; 2], seed: u32)
         g.tiles[cap].resource = Resource::None;
         claim_border(&mut g, cid as usize);
 
+        provision_capital(&mut g, cap, *tribe, &mut rng);
         let kind = starting_unit(*tribe);
         spawn_unit(&mut g, p, kind, cap);
     }
@@ -203,6 +204,38 @@ pub fn generate(size: MapSize, map_type: MapType, tribes: [Tribe; 2], seed: u32)
     reveal(&mut g, 1);
     resync(&mut g);
     g
+}
+
+fn provision_capital(g: &mut GameState, cap: usize, tribe: Tribe, rng: &mut DotNetRng) {
+    let (resource, terrain, count) = match tribe {
+        Tribe::Imperius => (Resource::Fruit, Terrain::Field, 2),
+        Tribe::Bardur => (Resource::Game, Terrain::Forest, 2),
+        Tribe::Kickoo => (Resource::Fish, Terrain::Water, 2),
+        Tribe::Zebasi => (Resource::Crop, Terrain::Field, 1),
+        _ => return,
+    };
+    let (x,y) = xy(cap, g.size);
+    let mut candidates = [0usize; 8];
+    let mut n = 0;
+    let mut have = 0;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            if (dx,dy)==(0,0) || !g.in_bounds(x+dx,y+dy) { continue; }
+            let i = idx(x+dx,y+dy,g.size);
+            let tile = &g.tiles[i];
+            if tile.city != g.tiles[cap].city || tile.structure != Structure::None { continue; }
+            if tile.resource == resource { have += 1; } else { candidates[n] = i; n += 1; }
+        }
+    }
+    while have < count && n > 0 {
+        let pick = rng.gen_index(n);
+        let t = &mut g.tiles[candidates[pick]];
+        t.terrain = terrain;
+        t.resource = resource;
+        n -= 1;
+        candidates[pick] = candidates[n];
+        have += 1;
+    }
 }
 
 fn place_capitals(rng: &mut DotNetRng, dim: i32) -> (usize, usize) {
@@ -261,6 +294,9 @@ pub fn spawn_unit(g: &mut GameState, owner: u8, kind: UnitKind, tile: usize) -> 
     }
     g.units[slot] = Unit {
         kind,
+        passenger: kind,
+        home: g.tiles[tile].city,
+        kills: 0,
         owner,
         tile: tile as u16,
         hp: kind.stat().health as i16,

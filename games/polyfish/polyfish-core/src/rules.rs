@@ -1,7 +1,5 @@
 //! Turn economy, movement, combat application, cities and tech.
-//! Movement is orthogonal. Attack range is Chebyshev, matching
-//! `functions::adjacent_indices` in polyfish-rs. Road tiles cost half a
-//! movement point (stored as doubled steps).
+//! Eight-neighbor movement uses half-steps for connected roads.
 
 use crate::combat::{combat_damage, defense_bonus_hundredths};
 use crate::data::*;
@@ -16,13 +14,15 @@ pub enum Action {
     Move { uid: u8, to: u16 },
     Attack { uid: u8, to: u16 },
     Capture { uid: u8 },
-    Harvest { uid: u8 },
-    Build { uid: u8, structure: u8 },
+    Harvest { tile: u16 },
+    Build { tile: u16, structure: u8 },
     Train { city: u8, kind: u8 },
     Research { tech: u8 },
     Reward { city: u8, kind: u8 },
-    Heal { uid: u8, to: u16 },
+    Heal { uid: u8 },
     Convert { uid: u8, to: u16 },
+    Promote { uid: u8 },
+    Upgrade { uid: u8, kind: u8 },
     Recover { uid: u8 },
     Disband { uid: u8 },
 }
@@ -39,13 +39,23 @@ pub fn apply(state: &mut GameState, action: Action) -> bool {
         Action::Move { uid, to } => try_move(state, uid, to as usize),
         Action::Attack { uid, to } => try_attack(state, uid, to as usize),
         Action::Capture { uid } => try_capture(state, uid),
-        Action::Harvest { uid } => try_harvest(state, uid),
-        Action::Build { uid, structure } => try_build(state, uid, Structure::from_u8(structure)),
+        Action::Harvest { tile } => try_harvest(state, tile as usize),
+        Action::Build { tile, structure } => {
+            try_build(state, tile as usize, Structure::from_u8(structure))
+        }
         Action::Train { city, kind } => try_train(state, city, UnitKind::from_u8(kind)),
         Action::Research { tech } => try_research(state, tech),
         Action::Reward { city, kind } => try_reward(state, city, kind),
-        Action::Heal { uid, to } => try_heal(state, uid, to as usize),
+        Action::Heal { uid } => try_heal(state, uid),
         Action::Convert { uid, to } => try_convert(state, uid, to as usize),
+        Action::Promote { uid } if can_promote(state, uid as usize) => {
+            let u = &mut state.units[uid as usize];
+            u.veteran = true;
+            u.hp = u.max_hp() as i16;
+            true
+        }
+        Action::Promote { .. } => false,
+        Action::Upgrade { uid, kind } => upgrade(state, uid as usize, UnitKind::from_u8(kind)),
         Action::Recover { uid } => try_recover(state, uid),
         Action::Disband { uid } => try_disband(state, uid),
     };
@@ -122,26 +132,29 @@ pub fn income_of(state: &GameState, player: u8) -> i32 {
 }
 
 fn besieged(state: &GameState, tile: usize, owner: u8) -> bool {
-    state.unit_at(tile).is_some_and(|u| state.units[u].owner != owner)
+    state
+        .unit_at(tile)
+        .is_some_and(|u| state.units[u].owner != owner)
 }
 
 fn market_active(state: &GameState, tile: usize) -> bool {
     let (x, y) = xy(tile, state.size);
-    for (dx, dy) in ORTH {
+    for (dx, dy) in NEIGHBORS {
         let nx = x + dx;
         let ny = y + dy;
         if !state.in_bounds(nx, ny) {
             continue;
         }
         let s = state.tiles[idx(nx, ny, state.size)].structure;
-        if matches!(s, Structure::Sawmill | Structure::Windmill | Structure::Forge) {
+        if matches!(
+            s,
+            Structure::Sawmill | Structure::Windmill | Structure::Forge
+        ) {
             return true;
         }
     }
     false
 }
-
-const ORTH: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
 pub fn passable(state: &GameState, unit: &Unit, tile: usize) -> bool {
     let t = &state.tiles[tile];
@@ -149,8 +162,9 @@ pub fn passable(state: &GameState, unit: &Unit, tile: usize) -> bool {
     if kind.has(SK_FLOAT) {
         return match t.terrain {
             Terrain::Water => true,
-            Terrain::Ocean => kind != UnitKind::Raft,
-            _ => false,
+            Terrain::Ocean => state.has(unit.owner, TECH_SAILING),
+            Terrain::Mountain => state.has(unit.owner, TECH_CLIMBING),
+            _ => true,
         };
     }
     if t.structure == Structure::Port && t.owner == unit.owner {
@@ -163,14 +177,31 @@ pub fn passable(state: &GameState, unit: &Unit, tile: usize) -> bool {
     }
 }
 
-fn step_cost(state: &GameState, unit: &Unit, dest: usize) -> i32 {
-    if unit.kind.has(SK_FLOAT) {
-        2
-    } else if state.tiles[dest].road {
-        1
-    } else {
-        2
-    }
+const NEIGHBORS: [(i32, i32); 8] = [
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+];
+
+fn road(state: &GameState, unit: &Unit, i: usize) -> bool {
+    let t = state.tiles[i];
+    (t.road || matches!(t.structure, Structure::Village | Structure::City))
+        && (t.owner == 255 || t.owner == unit.owner)
+}
+
+fn terminal(state: &GameState, unit: &Unit, i: usize) -> bool {
+    let t = state.tiles[i];
+    t.terrain == Terrain::Mountain
+        || (t.terrain == Terrain::Forest && !road(state, unit, i))
+        || (unit.kind.has(SK_FLOAT) != matches!(t.terrain, Terrain::Water | Terrain::Ocean))
+        || state.units[..state.n_units as usize].iter().any(|u| {
+            u.alive && u.owner != unit.owner && chebyshev(u.tile as usize, i, state.size) == 1
+        })
 }
 
 /// Writes doubled movement cost to stand on each tile. `255` = unreachable.
@@ -180,7 +211,7 @@ pub fn reach(state: &GameState, uid: usize, dist: &mut [u8]) {
         *d = 255;
     }
     let unit = state.units[uid];
-    if !unit.alive || (unit.attacked && unit.moved) {
+    if !unit.alive || unit.moved {
         return;
     }
     let budget = unit.kind.stat().movement * 2;
@@ -196,13 +227,19 @@ pub fn reach(state: &GameState, uid: usize, dist: &mut [u8]) {
         qh += 1;
         let base = dist[cur] as i32;
         let (x, y) = xy(cur, size);
-        for (dx, dy) in ORTH {
+        if base >= budget || (cur != start && terminal(state, &unit, cur)) {
+            continue;
+        }
+        for (dx, dy) in NEIGHBORS {
             let nx = x + dx;
             let ny = y + dy;
             if !state.in_bounds(nx, ny) {
                 continue;
             }
             let ni = idx(nx, ny, size);
+            if state.tiles[ni].explored & (1 << unit.owner) == 0 {
+                continue;
+            }
             if !passable(state, &unit, ni) {
                 continue;
             }
@@ -211,8 +248,10 @@ pub fn reach(state: &GameState, uid: usize, dist: &mut [u8]) {
                     continue;
                 }
             }
-            let next = base + step_cost(state, &unit, ni);
-            if next > budget || next >= dist[ni] as i32 {
+            let linked =
+                !unit.kind.has(SK_FLOAT) && road(state, &unit, cur) && road(state, &unit, ni);
+            let next = base + if linked { 1 } else { 2 };
+            if next >= dist[ni] as i32 {
                 continue;
             }
             dist[ni] = next as u8;
@@ -225,7 +264,7 @@ pub fn reach(state: &GameState, uid: usize, dist: &mut [u8]) {
 }
 
 pub fn can_stop(state: &GameState, uid: usize, tile: usize, dist: &[u8]) -> bool {
-    if dist[tile] == 255 || tile == state.units[uid].tile as usize {
+    if tile >= state.tile_count() || dist[tile] == 255 || tile == state.units[uid].tile as usize {
         return false;
     }
     state.unit_at(tile).is_none()
@@ -240,7 +279,10 @@ pub fn attack_in_range(state: &GameState, uid: usize, from: usize, target: usize
     if unit.moved && !unit.kind.has(SK_DASH) {
         return false;
     }
-    if unit.attacked {
+    if unit.attacked
+        || target >= state.tile_count()
+        || state.tiles[target].explored & (1 << unit.owner) == 0
+    {
         return false;
     }
     if chebyshev(from, target, state.size) > range || chebyshev(from, target, state.size) == 0 {
@@ -265,10 +307,24 @@ fn try_move(state: &mut GameState, uid: u8, to: usize) -> bool {
     if !can_stop(state, uid, to, &dist) {
         return false;
     }
-    state.units[uid].tile = to as u16;
-    state.units[uid].moved = true;
+    move_to(state, uid, to);
     reveal(state, state.current);
     true
+}
+
+fn move_to(state: &mut GameState, uid: usize, to: usize) {
+    let water = matches!(state.tiles[to].terrain, Terrain::Water | Terrain::Ocean);
+    let u = &mut state.units[uid];
+    if water && !u.kind.has(SK_FLOAT) {
+        u.passenger = u.kind;
+        u.kind = UnitKind::Raft;
+        u.attacked = true;
+    } else if !water && u.kind.has(SK_FLOAT) {
+        u.kind = u.passenger;
+        u.attacked = true;
+    }
+    u.tile = to as u16;
+    u.moved = true;
 }
 
 fn defender_bonus(state: &GameState, unit: &Unit) -> i32 {
@@ -307,12 +363,16 @@ pub fn preview(state: &GameState, attacker: usize, defender_tile: usize) -> Opti
         d.max_hp(),
         defender_bonus(state, &d),
     );
-    let retal = if retaliation_applies(state, &a, &d) { to_atk } else { 0 };
+    let retal = if retaliation_applies(state, &a, &d) {
+        to_atk
+    } else {
+        0
+    };
     Some((to_def, retal))
 }
 
 fn retaliation_applies(state: &GameState, attacker: &Unit, defender: &Unit) -> bool {
-    if attacker.kind.has(SK_STIFF) || defender.kind.has(SK_STIFF) {
+    if defender.kind.has(SK_STIFF) {
         return false;
     }
     let range = defender.kind.stat().range;
@@ -337,18 +397,25 @@ fn try_attack(state: &mut GameState, uid: u8, to: usize) -> bool {
     let retal = if def_alive { retal_raw } else { 0 };
     if retal > 0 {
         hurt(state, uid, retal, state.units[def_i].owner);
+        if !state.units[uid].alive {
+            state.units[def_i].kills = state.units[def_i].kills.saturating_add(1);
+        }
     }
     if state.units[uid].kind.has(SK_SPLASH) {
         splash(state, uid, to, dmg / 2);
     }
     let attacker_alive = state.units[uid].alive;
     if attacker_alive && !def_alive {
-        promote(state, uid);
-        if state.units[uid].kind.stat().range <= 1 && passable(state, &state.units[uid], to) {
+        state.units[uid].kills = state.units[uid].kills.saturating_add(1);
+        if state.units[uid].kind.stat().range <= 1
+            && passable(state, &state.units[uid], to)
+            && (!state.units[uid].kind.has(SK_FLOAT)
+                || matches!(state.tiles[to].terrain, Terrain::Water | Terrain::Ocean))
+        {
             state.units[uid].tile = to as u16;
         }
         if state.units[uid].kind.has(SK_PERSIST) {
-            state.units[uid].moved = false;
+            state.units[uid].moved = true;
             state.units[uid].attacked = false;
             reveal(state, state.current);
             return true;
@@ -379,13 +446,30 @@ fn hurt(state: &mut GameState, uid: usize, dmg: i32, killer: u8) {
     }
 }
 
-fn promote(state: &mut GameState, uid: usize) {
-    if state.units[uid].veteran {
-        return;
+pub fn can_promote(state: &GameState, uid: usize) -> bool {
+    alive_current(state, uid)
+        && state.units[uid].kills >= 3
+        && !state.units[uid].veteran
+        && !state.units[uid].kind.has(SK_FLOAT)
+        && state.units[uid].kind != UnitKind::Giant
+}
+
+pub fn can_upgrade(state: &GameState, uid: usize, kind: UnitKind) -> bool {
+    alive_current(state, uid)
+        && state.units[uid].kind == UnitKind::Raft
+        && matches!(kind, UnitKind::Scout | UnitKind::Rammer | UnitKind::Bomber)
+        && state.has(state.current, kind.stat().tech.unwrap())
+        && state.stars(state.current) >= kind.stat().cost
+        && state.tiles[state.units[uid].tile as usize].owner == state.current
+}
+
+fn upgrade(state: &mut GameState, uid: usize, kind: UnitKind) -> bool {
+    if !can_upgrade(state, uid, kind) {
+        return false;
     }
-    state.units[uid].veteran = true;
-    let max = state.units[uid].max_hp();
-    state.units[uid].hp = (state.units[uid].hp as i32 + 5).min(max) as i16;
+    pay(state, state.current, kind.stat().cost);
+    state.units[uid].kind = kind;
+    true
 }
 
 fn splash(state: &mut GameState, attacker: usize, target: usize, dmg: i32) {
@@ -408,28 +492,52 @@ fn splash(state: &mut GameState, attacker: usize, target: usize, dmg: i32) {
             if let Some(u) = state.unit_at(ni) {
                 if state.units[u].owner != owner {
                     hurt(state, u, dmg, owner);
+                    if !state.units[u].alive {
+                        state.units[attacker].kills = state.units[attacker].kills.saturating_add(1);
+                    }
                 }
             }
         }
     }
 }
 
+pub fn can_capture(state: &GameState, uid: usize) -> bool {
+    if !alive_current(state, uid) {
+        return false;
+    }
+    let u = state.units[uid];
+    let t = state.tiles[u.tile as usize];
+    !u.moved
+        && !u.attacked
+        && (t.structure == Structure::Ruin
+            || (t.structure == Structure::Village
+                && t.owner != state.current
+                && (state.n_cities as usize) < MAX_CITIES)
+            || state
+                .city_at(u.tile as usize)
+                .is_some_and(|c| state.cities[c].owner != state.current))
+}
+
 fn try_capture(state: &mut GameState, uid: u8) -> bool {
     let uid = uid as usize;
-    if !alive_current(state, uid) || state.units[uid].attacked {
+    if !can_capture(state, uid) {
         return false;
     }
+
     let tile_i = state.units[uid].tile as usize;
     let tile = state.tiles[tile_i];
-    if state.unit_at(tile_i).is_some_and(|u| u != uid && state.units[u].owner != state.current) {
+    if state
+        .unit_at(tile_i)
+        .is_some_and(|u| u != uid && state.units[u].owner != state.current)
+    {
         return false;
     }
-    if tile.structure == Structure::Village && tile.owner == 255 {
-        return found_city(state, uid, tile_i, false);
+    if tile.structure == Structure::Village {
+        return found_city(state, uid, tile_i);
     }
     if tile.structure == Structure::Ruin {
         state.tiles[tile_i].structure = Structure::None;
-        let bonus = 5 + (state.seed as i32 + tile_i as i32) % 6;
+        let bonus = 5 + (state.seed.wrapping_add(tile_i as u32) % 6) as i32;
         gain_stars(state, state.current, bonus);
         state.units[uid].moved = true;
         state.units[uid].attacked = true;
@@ -444,12 +552,16 @@ fn try_capture(state: &mut GameState, uid: u8) -> bool {
     false
 }
 
-fn found_city(state: &mut GameState, uid: usize, tile_i: usize, keep_level: bool) -> bool {
+fn found_city(state: &mut GameState, uid: usize, tile_i: usize) -> bool {
     if state.n_cities as usize >= MAX_CITIES {
         return false;
     }
     let owner = state.current;
-    let cid = state.cities.iter().position(|c| !c.alive).unwrap_or(state.n_cities as usize);
+    let cid = state
+        .cities
+        .iter()
+        .position(|c| !c.alive)
+        .unwrap_or(state.n_cities as usize);
     if cid >= MAX_CITIES {
         return false;
     }
@@ -457,11 +569,12 @@ fn found_city(state: &mut GameState, uid: usize, tile_i: usize, keep_level: bool
     city.alive = true;
     city.tile = tile_i as u16;
     city.owner = owner;
-    city.level = if keep_level { 1 } else { 1 };
+    city.level = 1;
     city.population = 0;
     city.border = 1;
     city.capital = false;
     state.cities[cid] = city;
+    state.units[uid].home = cid as u8;
     if cid + 1 > state.n_cities as usize {
         state.n_cities = (cid + 1) as u8;
     }
@@ -481,28 +594,13 @@ fn capture_city(state: &mut GameState, uid: usize, cid: usize) -> bool {
     let prev = state.cities[cid].owner;
     let was_capital = state.cities[cid].capital;
     state.cities[cid].owner = owner;
-    state.cities[cid].level = 1;
-    state.cities[cid].population = 0;
-    state.cities[cid].progress = 0;
-    state.cities[cid].workshop = 0;
-    state.cities[cid].walls = false;
-    state.cities[cid].parks = 0;
-    state.cities[cid].reward_pending = false;
-    state.cities[cid].border = 1;
-    let tile_i = state.cities[cid].tile as usize;
-    state.tiles[tile_i].owner = owner;
-    // Territory that belonged to this city and is still the previous owner's
-    // becomes neutral unless it is inside the new border.
-    let n = state.tile_count();
-    for i in 0..n {
-        if state.tiles[i].city == cid as u8 && i != tile_i {
-            state.tiles[i].city = 255;
-            if state.tiles[i].owner == prev {
-                state.tiles[i].owner = 255;
-            }
+    for tile in &mut state.tiles {
+        if tile.city == cid as u8 {
+            tile.owner = owner;
         }
     }
-    claim_radius(state, cid);
+    state.units[uid].home = cid as u8;
+
     if was_capital {
         state.players[prev as usize].capital_lost = true;
         state.players[prev as usize].alive = false;
@@ -538,59 +636,44 @@ fn claim_radius(state: &mut GameState, cid: usize) {
     state.tiles[t].city = cid as u8;
 }
 
-fn try_harvest(state: &mut GameState, uid: u8) -> bool {
-    let uid = uid as usize;
-    if !alive_current(state, uid) || state.units[uid].moved || state.units[uid].attacked {
-        return false;
+pub fn harvest_tech(res: Resource) -> Option<u8> {
+    match res {
+        Resource::Fruit => Some(TECH_ORGANIZATION),
+        Resource::Game => Some(TECH_HUNTING),
+        Resource::Fish => Some(TECH_FISHING),
+        _ => None,
     }
-    let tile_i = state.units[uid].tile as usize;
-    let res = state.tiles[tile_i].resource;
-    let ok = match res {
-        Resource::Fruit => true,
-        Resource::Game => state.has(state.current, TECH_HUNTING),
-        Resource::Fish => state.has(state.current, TECH_FISHING),
-        _ => false,
-    };
-    if !ok {
-        return false;
-    }
-    let Some(city) = pop_target(state, tile_i) else {
-        return false;
-    };
-    state.tiles[tile_i].resource = Resource::None;
-    add_population(state, city, 1);
-    state.units[uid].moved = true;
-    state.units[uid].attacked = true;
-    true
 }
 
-fn pop_target(state: &GameState, tile: usize) -> Option<usize> {
-    let owner = state.tiles[tile].owner;
-    if owner == state.current {
-        if let Some(c) = state.city_at(tile) {
-            if state.cities[c].owner == owner {
-                return Some(c);
-            }
-        }
-        if state.tiles[tile].city != 255 {
-            let c = state.tiles[tile].city as usize;
-            if state.cities[c].alive && state.cities[c].owner == owner {
-                return Some(c);
-            }
-        }
+fn city_for_tile(state: &GameState, i: usize) -> Option<usize> {
+    if i >= state.tile_count() {
+        return None;
     }
-    let mut best = None;
-    let mut best_d = i32::MAX;
-    for (i, city) in state.cities.iter().enumerate() {
-        if city.alive && city.owner == state.current {
-            let d = chebyshev(city.tile as usize, tile, state.size);
-            if d < best_d {
-                best_d = d;
-                best = Some(i);
-            }
-        }
+    let tile = state.tiles[i];
+    let city = state.cities.get(tile.city as usize)?;
+    (tile.owner == state.current
+        && city.alive
+        && city.owner == state.current
+        && !city.reward_pending
+        && !besieged(state, i, state.current))
+    .then_some(tile.city as usize)
+}
+
+pub fn can_harvest(state: &GameState, tile: usize) -> bool {
+    city_for_tile(state, tile).is_some()
+        && state.stars(state.current) >= 2
+        && harvest_tech(state.tiles[tile].resource)
+            .is_some_and(|tech| state.has(state.current, tech))
+}
+
+fn try_harvest(state: &mut GameState, tile: usize) -> bool {
+    if !can_harvest(state, tile) {
+        return false;
     }
-    best
+    pay(state, state.current, 2);
+    state.tiles[tile].resource = Resource::None;
+    add_population(state, state.tiles[tile].city as usize, 1);
+    true
 }
 
 pub fn add_population(state: &mut GameState, city_i: usize, amount: i32) {
@@ -608,19 +691,12 @@ pub fn add_population(state: &mut GameState, city_i: usize, amount: i32) {
     }
 }
 
-fn try_build(state: &mut GameState, uid: u8, structure: Structure) -> bool {
-    let uid = uid as usize;
-    if !alive_current(state, uid) || state.units[uid].attacked || state.units[uid].kind.has(SK_FLOAT) {
+fn try_build(state: &mut GameState, tile_i: usize, structure: Structure) -> bool {
+    if !can_build(state, tile_i, structure) {
         return false;
     }
-    let tile_i = state.units[uid].tile as usize;
     let owner = state.current;
-    if state.tiles[tile_i].owner != owner {
-        return false;
-    }
-    if !build_legal(state, tile_i, structure) {
-        return false;
-    }
+
     let cost = structure.cost();
     if !pay(state, owner, cost) {
         return false;
@@ -637,30 +713,15 @@ fn try_build(state: &mut GameState, uid: u8, structure: Structure) -> bool {
     }
     let pop = structure.pop();
     if pop > 0 {
-        if let Some(c) = pop_target(state, tile_i) {
-            add_population(state, c, pop);
-        }
+        add_population(state, state.tiles[tile_i].city as usize, pop);
     }
-    state.units[uid].moved = true;
-    state.units[uid].attacked = true;
     true
 }
 
-/// True when `uid` may build `structure` on the tile they stand on, including cost.
-pub fn can_build(state: &GameState, uid: usize, structure: Structure) -> bool {
-    if uid >= MAX_UNITS {
-        return false;
-    }
-    let unit = state.units[uid];
-    if !unit.alive || unit.owner != state.current || unit.attacked || unit.kind.has(SK_FLOAT) {
-        return false;
-    }
-    let tile_i = unit.tile as usize;
-    if tile_i >= state.tile_count() || state.tiles[tile_i].owner != state.current {
-        return false;
-    }
-    build_legal(state, tile_i, structure)
-        && state.players[state.current as usize].stars as i32 >= structure.cost()
+pub fn can_build(state: &GameState, tile: usize, structure: Structure) -> bool {
+    city_for_tile(state, tile).is_some()
+        && build_legal(state, tile, structure)
+        && state.stars(state.current) >= structure.cost()
 }
 
 fn build_legal(state: &GameState, tile: usize, structure: Structure) -> bool {
@@ -673,12 +734,26 @@ fn build_legal(state: &GameState, tile: usize, structure: Structure) -> bool {
         return false;
     }
     let tech_ok = match structure {
-        Structure::Road => state.has(owner, TECH_ROADS),
-        Structure::Farm => state.has(owner, TECH_FARMING) && t.resource == Resource::Crop && t.terrain == Terrain::Field,
-        Structure::Mine => state.has(owner, TECH_MINING) && t.resource == Resource::Metal && t.terrain == Terrain::Mountain,
+        Structure::Road => {
+            state.has(owner, TECH_ROADS)
+                && matches!(t.terrain, Terrain::Field | Terrain::Forest)
+                && !matches!(t.structure, Structure::Village | Structure::City)
+        }
+        Structure::Farm => {
+            state.has(owner, TECH_FARMING)
+                && t.resource == Resource::Crop
+                && t.terrain == Terrain::Field
+        }
+        Structure::Mine => {
+            state.has(owner, TECH_MINING)
+                && t.resource == Resource::Metal
+                && t.terrain == Terrain::Mountain
+        }
         Structure::Lumber => state.has(owner, TECH_FORESTRY) && t.terrain == Terrain::Forest,
         Structure::Windmill => {
-            state.has(owner, TECH_CONSTRUCTION) && t.terrain == Terrain::Field && adjacent_struct(state, tile, Structure::Farm)
+            state.has(owner, TECH_CONSTRUCTION)
+                && t.terrain == Terrain::Field
+                && adjacent_struct(state, tile, Structure::Farm)
                 && !city_has(state, tile, Structure::Windmill)
         }
         Structure::Forge => {
@@ -701,51 +776,38 @@ fn build_legal(state: &GameState, tile: usize, structure: Structure) -> bool {
         Structure::Temple => state.has(owner, TECH_FREESPIRIT) && t.terrain == Terrain::Field,
         Structure::Market => {
             state.has(owner, TECH_TRADE)
+                && !city_has(state, tile, Structure::Market)
                 && t.terrain == Terrain::Field
                 && (adjacent_struct(state, tile, Structure::Sawmill)
                     || adjacent_struct(state, tile, Structure::Windmill)
                     || adjacent_struct(state, tile, Structure::Forge))
         }
-        Structure::ForestTemple => state.has(owner, TECH_ARCHERY) && false, // spiritualism
-        Structure::MountainTemple => state.has(owner, TECH_PHILOSOPHY) && t.terrain == Terrain::Mountain,
+        Structure::ForestTemple => {
+            state.has(owner, TECH_SPIRITUALISM) && t.terrain == Terrain::Forest
+        }
+        Structure::MountainTemple => {
+            state.has(owner, TECH_MEDITATION) && t.terrain == Terrain::Mountain
+        }
         Structure::WaterTemple => {
             state.has(owner, TECH_AQUATISM) && matches!(t.terrain, Terrain::Water | Terrain::Ocean)
         }
         _ => false,
     };
-    // Forest temple is Spiritualism, which we fold into having archery's tier-3 child.
-    if structure == Structure::ForestTemple {
-        return state.has(owner, TECH_ARCHERY)
-            && has_tech(state.players[owner as usize].techs, tech_child_spiritualism())
-            && t.terrain == Terrain::Forest;
-    }
-    tech_ok && (structure == Structure::Road || t.structure == Structure::None || structure == Structure::Port)
-}
-
-fn tech_child_spiritualism() -> u8 {
-    // Spiritualism is not a separate bit. Forestry's sibling ARCHERY is tier 2;
-    // we unlock the forest temple together with a researched Mathematics-equivalent
-    // by requiring the player to also own a tier-3 tech in the hunting branch.
-    // The hunting branch tier 3 is Mathematics. Forest temple instead requires
-    // the explicit bit we don't have, so treat "archery known AND a second
-    // hunting-branch tier" as: player researched archery. Cost gate is the
-    // temple's star cost. Re-opened below.
-    TECH_ARCHERY
+    tech_ok
 }
 
 fn adjacent_struct(state: &GameState, tile: usize, structure: Structure) -> bool {
     let (x, y) = xy(tile, state.size);
-    ORTH.iter().any(|(dx, dy)| {
+    NEIGHBORS.iter().any(|(dx, dy)| {
         let nx = x + dx;
         let ny = y + dy;
-        state.in_bounds(nx, ny)
-            && state.tiles[idx(nx, ny, state.size)].structure == structure
+        state.in_bounds(nx, ny) && state.tiles[idx(nx, ny, state.size)].structure == structure
     })
 }
 
 fn adjacent_owner_land(state: &GameState, tile: usize, owner: u8) -> bool {
     let (x, y) = xy(tile, state.size);
-    ORTH.iter().any(|(dx, dy)| {
+    NEIGHBORS.iter().any(|(dx, dy)| {
         let nx = x + dx;
         let ny = y + dy;
         if !state.in_bounds(nx, ny) {
@@ -767,85 +829,89 @@ fn city_has(state: &GameState, tile: usize, structure: Structure) -> bool {
 
 fn try_train(state: &mut GameState, city: u8, kind: UnitKind) -> bool {
     let city_i = city as usize;
-    if city_i >= MAX_CITIES || !state.cities[city_i].alive || state.cities[city_i].owner != state.current {
+    if city_i >= MAX_CITIES
+        || !state.cities[city_i].alive
+        || state.cities[city_i].owner != state.current
+    {
         return false;
     }
-    if state.cities[city_i].reward_pending {
+    if !can_train(state, city_i, kind) {
         return false;
     }
-    if kind == UnitKind::Giant {
-        return false;
-    }
-    let stat = kind.stat();
-    if let Some(tech) = stat.tech {
-        if !state.has(state.current, tech) {
-            return false;
-        }
-    }
-    if kind.has(SK_FLOAT) && !city_has_port(state, city_i) {
-        return false;
-    }
-    if !pay(state, state.current, stat.cost) {
-        return false;
-    }
-    let spot = spawn_spot(state, city_i, kind.has(SK_FLOAT));
-    let Some(spot) = spot else {
-        gain_stars(state, state.current, stat.cost);
+    let spot = state.cities[city_i].tile as usize;
+    let Some(uid) = spawn_unit(state, state.current, kind, spot) else {
         return false;
     };
-    spawn_unit(state, state.current, kind, spot).is_some()
+    state.units[uid].moved = true;
+    state.units[uid].attacked = true;
+    pay(state, state.current, kind.stat().cost)
 }
 
-fn city_has_port(state: &GameState, city: usize) -> bool {
-    let n = state.tile_count();
-    let id = city as u8;
-    (0..n).any(|i| state.tiles[i].city == id && state.tiles[i].structure == Structure::Port)
+pub fn can_train(state: &GameState, cid: usize, kind: UnitKind) -> bool {
+    let Some(c) = state.cities.get(cid) else {
+        return false;
+    };
+    c.alive
+        && c.owner == state.current
+        && !c.reward_pending
+        && state.unit_at(c.tile as usize).is_none()
+        && kind != UnitKind::Giant
+        && !kind.has(SK_FLOAT)
+        && state.stars(state.current) >= kind.stat().cost
+        && kind
+            .stat()
+            .tech
+            .is_none_or(|tech| state.has(state.current, tech))
+        && state.units.iter().any(|u| !u.alive)
+        && state
+            .units
+            .iter()
+            .filter(|u| u.alive && u.owner == state.current && u.home == cid as u8)
+            .count()
+            <= c.level as usize
 }
 
-fn spawn_spot(state: &GameState, city: usize, water: bool) -> Option<usize> {
+fn giant_destination(state: &GameState, city: usize) -> Option<usize> {
     let origin = state.cities[city].tile as usize;
-    if water {
-        let (x, y) = xy(origin, state.size);
-        for (dx, dy) in ORTH {
-            let nx = x + dx;
-            let ny = y + dy;
-            if !state.in_bounds(nx, ny) {
-                continue;
-            }
-            let i = idx(nx, ny, state.size);
-            if matches!(state.tiles[i].terrain, Terrain::Water | Terrain::Ocean)
-                && state.unit_at(i).is_none()
-            {
-                return Some(i);
-            }
-        }
-        return None;
-    }
-    if state.unit_at(origin).is_none() && passable_land_spawn(state, origin) {
+    let Some(id) = state.unit_at(origin) else {
         return Some(origin);
-    }
+    };
     let (x, y) = xy(origin, state.size);
-    for (dx, dy) in ORTH {
-        let nx = x + dx;
-        let ny = y + dy;
-        if !state.in_bounds(nx, ny) {
-            continue;
+    NEIGHBORS.iter().find_map(|&(dx, dy)| {
+        if !state.in_bounds(x + dx, y + dy) {
+            return None;
         }
-        let i = idx(nx, ny, state.size);
-        if state.unit_at(i).is_none() && state.tiles[i].owner == state.current && passable_land_spawn(state, i) {
-            return Some(i);
-        }
-    }
-    None
+        let tile = idx(x + dx, y + dy, state.size);
+        (state.unit_at(tile).is_none() && passable(state, &state.units[id], tile)).then_some(tile)
+    })
 }
 
-fn passable_land_spawn(state: &GameState, tile: usize) -> bool {
-    let t = &state.tiles[tile];
-    match t.terrain {
-        Terrain::Field | Terrain::Forest => true,
-        Terrain::Mountain => state.has(state.current, TECH_CLIMBING),
-        _ => false,
-    }
+pub fn reward_available(state: &GameState, city: usize, kind: u8) -> bool {
+    let Some(c) = state.cities.get(city) else {
+        return false;
+    };
+    c.alive
+        && c.owner == state.current
+        && c.reward_pending
+        && reward_choices(c.level).contains(&kind)
+        && (kind != 3
+            || state.units.iter().any(|u| !u.alive)
+            || giant_destination(state, city).is_none())
+}
+
+pub fn can_research(state: &GameState, tech: u8) -> bool {
+    let Some(info) = TECHS.get(tech as usize) else {
+        return false;
+    };
+    let p = state.current;
+    let cities = state
+        .cities
+        .iter()
+        .filter(|c| c.alive && c.owner == p)
+        .count() as i32;
+    !state.has(p, tech)
+        && info.requires.is_none_or(|req| state.has(p, req))
+        && state.stars(p) >= tech_cost(cities, info.tier, state.has(p, TECH_PHILOSOPHY))
 }
 
 fn try_research(state: &mut GameState, tech: u8) -> bool {
@@ -857,8 +923,16 @@ fn try_research(state: &mut GameState, tech: u8) -> bool {
             return false;
         }
     }
-    let cities = state.cities.iter().filter(|c| c.alive && c.owner == state.current).count() as i32;
-    let cost = tech_cost(cities, TECHS[tech as usize].tier, state.has(state.current, TECH_PHILOSOPHY));
+    let cities = state
+        .cities
+        .iter()
+        .filter(|c| c.alive && c.owner == state.current)
+        .count() as i32;
+    let cost = tech_cost(
+        cities,
+        TECHS[tech as usize].tier,
+        state.has(state.current, TECH_PHILOSOPHY),
+    );
     if !pay(state, state.current, cost) {
         return false;
     }
@@ -866,15 +940,48 @@ fn try_research(state: &mut GameState, tech: u8) -> bool {
     true
 }
 
+pub fn reward_choices(level: u8) -> [u8; 2] {
+    match level {
+        2 => [0, 4],
+        3 => [2, 5],
+        4 => [1, 6],
+        _ => [3, 7],
+    }
+}
+
 fn try_reward(state: &mut GameState, city: u8, kind: u8) -> bool {
     let city_i = city as usize;
-    if city_i >= MAX_CITIES || !state.cities[city_i].alive || state.cities[city_i].owner != state.current {
+    if city_i >= MAX_CITIES
+        || !state.cities[city_i].alive
+        || state.cities[city_i].owner != state.current
+    {
         return false;
     }
-    if !state.cities[city_i].reward_pending {
+    if !reward_available(state, city_i, kind) {
         return false;
     }
+    state.cities[city_i].reward_pending = false;
     match kind {
+        4 => {
+            // Walk a seeded scout path and reveal each surrounding ring.
+            let mut pos = state.cities[city_i].tile as usize;
+            let mut rng = crate::rng::DotNetRng::new((state.seed ^ pos as u32) as i32);
+            for _ in 0..15 {
+                let (x, y) = xy(pos, state.size);
+                let start = rng.gen_index(8);
+                for k in 0..8 {
+                    let (dx, dy) = NEIGHBORS[(start + k) % 8];
+                    if state.in_bounds(x + dx, y + dy) {
+                        pos = idx(x + dx, y + dy, state.size);
+                        break;
+                    }
+                }
+                crate::fow::reveal_area(state, state.current, pos, 1);
+            }
+        }
+        5 => gain_stars(state, state.current, 5),
+        6 => add_population(state, city_i, 3),
+        7 => state.cities[city_i].parks += 1,
         0 => state.cities[city_i].workshop = state.cities[city_i].workshop.saturating_add(1),
         1 => {
             state.cities[city_i].border = state.cities[city_i].border.saturating_add(1).min(4);
@@ -882,37 +989,55 @@ fn try_reward(state: &mut GameState, city: u8, kind: u8) -> bool {
         }
         2 => state.cities[city_i].walls = true,
         3 => {
-            if let Some(spot) = spawn_spot(state, city_i, false) {
-                if spawn_unit(state, state.current, UnitKind::Giant, spot).is_none() {
-                    state.cities[city_i].parks = state.cities[city_i].parks.saturating_add(1);
+            let origin = state.cities[city_i].tile as usize;
+            if let Some(id) = state.unit_at(origin) {
+                if let Some(dest) = giant_destination(state, city_i) {
+                    move_to(state, id, dest);
+                } else {
+                    state.units[id].alive = false;
+                    state.units[id].hp = 0;
                 }
-            } else {
-                state.cities[city_i].parks = state.cities[city_i].parks.saturating_add(1);
             }
+            let id = spawn_unit(state, state.current, UnitKind::Giant, origin).unwrap();
+            state.units[id].moved = true;
+            state.units[id].attacked = true;
         }
         _ => return false,
     }
-    state.cities[city_i].reward_pending = false;
     reveal(state, state.current);
     true
 }
 
-fn try_heal(state: &mut GameState, uid: u8, to: usize) -> bool {
+pub fn can_heal(state: &GameState, uid: usize) -> bool {
+    if !alive_current(state, uid) {
+        return false;
+    }
+    let u = state.units[uid];
+    u.kind == UnitKind::MindBender
+        && !u.moved
+        && !u.attacked
+        && state.units[..state.n_units as usize].iter().any(|ally| {
+            ally.alive
+                && ally.owner == u.owner
+                && (ally.hp as i32) < ally.max_hp()
+                && chebyshev(ally.tile as usize, u.tile as usize, state.size) == 1
+        })
+}
+
+fn try_heal(state: &mut GameState, uid: u8) -> bool {
     let uid = uid as usize;
-    if !alive_current(state, uid) || state.units[uid].kind != UnitKind::MindBender || state.units[uid].attacked {
+    if !can_heal(state, uid) {
         return false;
     }
-    if chebyshev(state.units[uid].tile as usize, to, state.size) != 1 {
-        return false;
+    let origin = state.units[uid].tile as usize;
+    for ally in &mut state.units {
+        if ally.alive
+            && ally.owner == state.current
+            && chebyshev(ally.tile as usize, origin, state.size) == 1
+        {
+            ally.hp = (ally.hp as i32 + 4).min(ally.max_hp()) as i16;
+        }
     }
-    let Some(other) = state.unit_at(to) else {
-        return false;
-    };
-    if state.units[other].owner != state.current {
-        return false;
-    }
-    let max = state.units[other].max_hp();
-    state.units[other].hp = (state.units[other].hp as i32 + 4).min(max) as i16;
     state.units[uid].moved = true;
     state.units[uid].attacked = true;
     true
@@ -920,7 +1045,11 @@ fn try_heal(state: &mut GameState, uid: u8, to: usize) -> bool {
 
 fn try_convert(state: &mut GameState, uid: u8, to: usize) -> bool {
     let uid = uid as usize;
-    if !alive_current(state, uid) || state.units[uid].kind != UnitKind::MindBender || state.units[uid].attacked {
+    if !alive_current(state, uid)
+        || state.units[uid].kind != UnitKind::MindBender
+        || state.units[uid].moved
+        || state.units[uid].attacked
+    {
         return false;
     }
     if chebyshev(state.units[uid].tile as usize, to, state.size) != 1 {
@@ -929,11 +1058,12 @@ fn try_convert(state: &mut GameState, uid: u8, to: usize) -> bool {
     let Some(other) = state.unit_at(to) else {
         return false;
     };
-    if state.units[other].owner == state.current || state.units[other].kind == UnitKind::Giant {
+    if state.units[other].owner == state.current {
         return false;
     }
     state.units[other].owner = state.current;
     state.units[other].converted = true;
+    state.units[other].home = 255;
     state.units[other].moved = true;
     state.units[other].attacked = true;
     state.units[uid].moved = true;
@@ -962,7 +1092,11 @@ fn heal_unit(state: &mut GameState, uid: usize) {
 
 fn try_disband(state: &mut GameState, uid: u8) -> bool {
     let uid = uid as usize;
-    if !alive_current(state, uid) || !state.has(state.current, TECH_FREESPIRIT) {
+    if !alive_current(state, uid)
+        || state.units[uid].moved
+        || state.units[uid].attacked
+        || !state.has(state.current, TECH_FREESPIRIT)
+    {
         return false;
     }
     let refund = state.units[uid].kind.stat().cost / 2;
@@ -989,7 +1123,10 @@ fn end_turn(state: &mut GameState) {
         state.turn = state.turn.saturating_add(1);
     }
     if state.turn > state.max_turns {
-        finish_by_score(state);
+        state.turn = state.max_turns;
+        state.over = true;
+        state.tie = true;
+        state.winner = 255;
         return;
     }
     if !state.players[next as usize].alive {
@@ -1030,21 +1167,6 @@ fn begin_turn(state: &mut GameState) {
     reveal(state, player);
 }
 
-fn finish_by_score(state: &mut GameState) {
-    resync(state);
-    let a = state.players[0].score;
-    let b = state.players[1].score;
-    state.over = true;
-    if a == b {
-        state.tie = true;
-        state.winner = 255;
-    } else if a > b {
-        state.winner = 0;
-    } else {
-        state.winner = 1;
-    }
-}
-
 fn check_winner(state: &mut GameState) {
     if state.over {
         return;
@@ -1059,63 +1181,74 @@ fn check_winner(state: &mut GameState) {
 
 /// Fills `out` with up to its length of legal actions for the current player.
 pub fn legal_actions(state: &GameState, out: &mut [Action]) -> usize {
-    if state.over {
-        return 0;
-    }
-    let mut n = 0usize;
-    let limit = out.len().saturating_sub(1);
-    let push = |n: &mut usize, out: &mut [Action], a: Action| {
-        if *n < limit {
-            out[*n] = a;
-            *n += 1;
+    let mut n = 0;
+    visit_actions(state, |action| {
+        if n < out.len().saturating_sub(1) {
+            out[n] = action;
+            n += 1;
         }
-    };
+    });
+    if !state.over && !out.is_empty() {
+        out[n] = Action::EndTurn;
+        n += 1;
+    }
+    n
+}
+
+/// Visit non-pass actions without truncating late units, cities or research on crowded boards.
+pub fn visit_actions(state: &GameState, mut push: impl FnMut(Action)) {
+    if state.over {
+        return;
+    }
     for (uid, unit) in state.units.iter().enumerate() {
-        if !unit.alive || unit.owner != state.current || n + 4 >= out.len() {
+        if !unit.alive || unit.owner != state.current {
             continue;
         }
-        if !unit.attacked {
+        if !unit.moved {
             let mut dist = [255u8; MAX_TILES];
             reach(state, uid, &mut dist);
             let tiles = state.tile_count();
             for t in 0..tiles {
                 if can_stop(state, uid, t, &dist) {
-                    push(&mut n, out, Action::Move { uid: uid as u8, to: t as u16 });
+                    push(Action::Move {
+                        uid: uid as u8,
+                        to: t as u16,
+                    });
                 }
             }
         }
-        if attack_in_range(state, uid, unit.tile as usize, unit.tile as usize) {
-            // never
-        }
+
         let tiles = state.tile_count();
         for t in 0..tiles {
             if attack_in_range(state, uid, unit.tile as usize, t) {
-                push(&mut n, out, Action::Attack { uid: uid as u8, to: t as u16 });
+                push(Action::Attack {
+                    uid: uid as u8,
+                    to: t as u16,
+                });
             }
         }
-        let here = &state.tiles[unit.tile as usize];
-        if here.structure == Structure::Village && here.owner == 255 {
-            push(&mut n, out, Action::Capture { uid: uid as u8 });
+        if can_capture(state, uid) {
+            push(Action::Capture { uid: uid as u8 });
         }
-        if here.structure == Structure::Ruin {
-            push(&mut n, out, Action::Capture { uid: uid as u8 });
+        if can_promote(state, uid) {
+            push(Action::Promote { uid: uid as u8 });
         }
-        if state.city_at(unit.tile as usize).is_some_and(|c| state.cities[c].owner != state.current)
-            && state.unit_at(unit.tile as usize) == Some(uid)
-        {
-            push(&mut n, out, Action::Capture { uid: uid as u8 });
-        }
-        if !unit.moved && !unit.attacked {
-            let res = here.resource;
-            let harvest = matches!(res, Resource::Fruit)
-                || (res == Resource::Game && state.has(state.current, TECH_HUNTING))
-                || (res == Resource::Fish && state.has(state.current, TECH_FISHING));
-            if harvest {
-                push(&mut n, out, Action::Harvest { uid: uid as u8 });
+        for kind in [UnitKind::Scout, UnitKind::Rammer, UnitKind::Bomber] {
+            if can_upgrade(state, uid, kind) {
+                push(Action::Upgrade {
+                    uid: uid as u8,
+                    kind: kind as u8,
+                });
             }
-            push(&mut n, out, Action::Recover { uid: uid as u8 });
         }
-        if unit.kind == UnitKind::MindBender && !unit.attacked {
+        if !unit.moved && !unit.attacked && (unit.hp as i32) < unit.max_hp() {
+            push(Action::Recover { uid: uid as u8 });
+        }
+
+        if can_heal(state, uid) {
+            push(Action::Heal { uid: uid as u8 });
+        }
+        if unit.kind == UnitKind::MindBender && !unit.moved && !unit.attacked {
             let (x, y) = xy(unit.tile as usize, state.size);
             for dy in -1..=1 {
                 for dx in -1..=1 {
@@ -1124,10 +1257,11 @@ pub fn legal_actions(state: &GameState, out: &mut [Action]) -> usize {
                     }
                     let ni = idx(x + dx, y + dy, state.size);
                     if let Some(o) = state.unit_at(ni) {
-                        if state.units[o].owner == state.current {
-                            push(&mut n, out, Action::Heal { uid: uid as u8, to: ni as u16 });
-                        } else if state.units[o].kind != UnitKind::Giant {
-                            push(&mut n, out, Action::Convert { uid: uid as u8, to: ni as u16 });
+                        if state.units[o].owner != state.current {
+                            push(Action::Convert {
+                                uid: uid as u8,
+                                to: ni as u16,
+                            });
                         }
                     }
                 }
@@ -1139,27 +1273,53 @@ pub fn legal_actions(state: &GameState, out: &mut [Action]) -> usize {
             continue;
         }
         if city.reward_pending {
-            for k in 0..4u8 {
-                push(&mut n, out, Action::Reward { city: ci as u8, kind: k });
+            for k in reward_choices(city.level) {
+                if reward_available(state, ci, k) {
+                    push(Action::Reward {
+                        city: ci as u8,
+                        kind: k,
+                    });
+                }
+            }
+        } else {
+            for stat in &UNITS[..8] {
+                if can_train(state, ci, stat.kind) {
+                    push(Action::Train {
+                        city: ci as u8,
+                        kind: stat.kind as u8,
+                    });
+                }
+            }
+        }
+    }
+    for tile in 0..state.tile_count() {
+        if state.tiles[tile].owner != state.current {
+            continue;
+        }
+        if can_harvest(state, tile) {
+            push(Action::Harvest { tile: tile as u16 });
+        }
+        for st in [
+            Structure::Farm,
+            Structure::Mine,
+            Structure::Lumber,
+            Structure::Port,
+        ] {
+            if can_build(state, tile, st) {
+                push(Action::Build {
+                    tile: tile as u16,
+                    structure: st as u8,
+                });
             }
         }
     }
     for tech in 0..N_TECHS as u8 {
-        if state.has(state.current, tech) {
+        if !can_research(state, tech) {
             continue;
         }
-        if let Some(req) = TECHS[tech as usize].requires {
-            if !state.has(state.current, req) {
-                continue;
-            }
-        }
-        push(&mut n, out, Action::Research { tech });
+
+        push(Action::Research { tech });
     }
-    if n < out.len() {
-        out[n] = Action::EndTurn;
-        n += 1;
-    }
-    n
 }
 
 #[cfg(test)]
@@ -1190,10 +1350,14 @@ mod tests {
         };
         for t in g.tiles.iter_mut().take(121) {
             t.terrain = Terrain::Field;
+            t.explored = 3;
         }
         g.tiles[60].terrain = Terrain::Mountain;
         g.tiles[61].terrain = Terrain::Water;
         g.units[0] = Unit {
+            home: 255,
+            passenger: UnitKind::Warrior,
+            kills: 0,
             kind: UnitKind::Warrior,
             owner: 0,
             tile: 50,
@@ -1205,6 +1369,9 @@ mod tests {
             alive: true,
         };
         g.units[1] = Unit {
+            home: 255,
+            passenger: UnitKind::Warrior,
+            kills: 0,
             kind: UnitKind::Warrior,
             owner: 1,
             tile: 52,
@@ -1234,6 +1401,32 @@ mod tests {
     }
 
     #[test]
+    fn a_harvest_pays_the_ruling_city_without_spending_a_unit_action() {
+        let mut g = field_duel();
+        g.tiles[41].owner = 0;
+        g.tiles[41].city = 0;
+        g.tiles[41].resource = Resource::Fruit;
+        let stars = g.stars(0);
+        assert!(apply(&mut g, Action::Harvest { tile: 41 }));
+        assert_eq!(g.stars(0), stars - 2);
+        assert_eq!(g.cities[0].progress, 1);
+        assert!(!g.units[0].moved);
+        assert!(!apply(&mut g, Action::Harvest { tile: 41 }));
+    }
+
+    #[test]
+    fn a_new_arrival_must_hold_the_village_until_its_next_turn() {
+        let mut g = field_duel();
+        g.tiles[38].structure = Structure::Village;
+        assert!(apply(&mut g, Action::Move { uid: 0, to: 38 }));
+        assert!(!apply(&mut g, Action::Capture { uid: 0 }));
+        assert!(!apply(&mut g, Action::Move { uid: 0, to: 50 }));
+        apply(&mut g, Action::EndTurn);
+        apply(&mut g, Action::EndTurn);
+        assert!(apply(&mut g, Action::Capture { uid: 0 }));
+    }
+
+    #[test]
     fn warrior_cannot_enter_water_or_mountain_without_climbing() {
         let g = field_duel();
         let mut dist = [255u8; MAX_TILES];
@@ -1257,17 +1450,18 @@ mod tests {
         // Rider with a road can travel further than a clear field.
         g.units[0].kind = UnitKind::Rider;
         g.units[0].hp = 10;
-        for i in [50usize, 51, 62, 73] {
+        g.units[1].alive = false;
+        for i in [50usize, 51, 63, 75] {
             g.tiles[i].road = true;
             g.tiles[i].terrain = Terrain::Field;
         }
         reach(&g, 0, &mut dist);
-        assert!(dist[73] < 255, "road chain extends a rider");
+        assert!(dist[75] < 255, "road chain extends a rider");
         g.tiles[51].road = false;
-        g.tiles[62].road = false;
-        g.tiles[73].road = false;
+        g.tiles[63].road = false;
+        g.tiles[75].road = false;
         reach(&g, 0, &mut dist);
-        assert_eq!(dist[73], 255, "without roads a rider stops sooner");
+        assert_eq!(dist[75], 255, "without roads a rider stops sooner");
     }
 
     #[test]
@@ -1303,8 +1497,9 @@ mod tests {
         add_population(&mut g, 0, 1);
         assert_eq!(g.cities[0].level, 2);
         assert!(g.cities[0].reward_pending);
-        assert!(apply(&mut g, Action::Reward { city: 0, kind: 2 }));
-        assert!(g.cities[0].walls);
+        assert!(!apply(&mut g, Action::Reward { city: 0, kind: 2 }));
+        assert!(apply(&mut g, Action::Reward { city: 0, kind: 0 }));
+        assert_eq!(g.cities[0].workshop, 1);
         assert!(!g.cities[0].reward_pending);
     }
 
@@ -1318,8 +1513,18 @@ mod tests {
 
     #[test]
     fn might_capture_of_capital_ends_the_match() {
-        let mut g = generate(MapSize::Tiny, MapType::Drylands, [Tribe::Imperius, Tribe::XinXi], 1);
-        let cap1 = g.cities.iter().find(|c| c.alive && c.owner == 1).unwrap().tile;
+        let mut g = generate(
+            MapSize::Tiny,
+            MapType::Drylands,
+            [Tribe::Imperius, Tribe::XinXi],
+            1,
+        );
+        let cap1 = g
+            .cities
+            .iter()
+            .find(|c| c.alive && c.owner == 1)
+            .unwrap()
+            .tile;
         // Park a warrior of player 0 on the enemy capital and remove defenders.
         for u in g.units.iter_mut() {
             if u.owner == 1 {

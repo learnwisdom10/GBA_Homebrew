@@ -28,11 +28,24 @@ pub fn sees(state: &GameState, player: u8, tile: usize) -> bool {
 }
 
 pub fn reveal(state: &mut GameState, player: u8) {
-    let n = state.tile_count();
-    let bit = 1u8 << player;
-    for i in 0..n {
-        if sees(state, player, i) {
-            state.tiles[i].explored |= bit;
+    for i in 0..state.n_cities as usize {
+        let c = state.cities[i];
+        if c.alive && c.owner == player { reveal_area(state, player, c.tile as usize, c.border as i32); }
+    }
+    for i in 0..state.n_units as usize {
+        let u = state.units[i];
+        if u.alive && u.owner == player {
+            let r = if state.tiles[u.tile as usize].terrain == Terrain::Mountain { 2 } else { vision_radius_unit(u.kind) };
+            reveal_area(state, player, u.tile as usize, r);
+        }
+    }
+}
+
+pub fn reveal_area(state: &mut GameState, player: u8, tile: usize, radius: i32) {
+    let (x,y) = xy(tile, state.size);
+    for row in (y-radius).max(0)..=(y+radius).min(state.size-1) {
+        for col in (x-radius).max(0)..=(x+radius).min(state.size-1) {
+            state.tiles[idx(col,row,state.size)].explored |= 1 << player;
         }
     }
 }

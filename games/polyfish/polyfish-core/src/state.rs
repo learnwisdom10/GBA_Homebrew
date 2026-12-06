@@ -35,6 +35,9 @@ impl Tile {
 #[derive(Clone, Copy)]
 pub struct Unit {
     pub kind: UnitKind,
+    pub passenger: UnitKind,
+    pub home: u8,
+    pub kills: u8,
     pub owner: u8,
     pub tile: u16,
     pub hp: i16,
@@ -49,6 +52,9 @@ impl Unit {
     pub const fn empty() -> Self {
         Self {
             kind: UnitKind::Warrior,
+            passenger: UnitKind::Warrior,
+            home: 255,
+            kills: 0,
             owner: 0,
             tile: 0,
             hp: 0,
@@ -60,7 +66,7 @@ impl Unit {
         }
     }
     pub fn max_hp(self) -> i32 {
-        self.kind.stat().health + if self.veteran { 5 } else { 0 }
+        self.passenger.stat().health + if self.veteran { 5 } else { 0 }
     }
 }
 
@@ -98,7 +104,7 @@ impl City {
         }
     }
     pub fn base_spt(self) -> i32 {
-        self.level as i32 + self.workshop as i32 + if self.capital { 1 } else { 0 }
+        self.level as i32 + self.parks as i32 + self.workshop as i32 + if self.capital { 1 } else { 0 }
     }
 }
 
@@ -186,7 +192,7 @@ impl GameState {
         has_tech(self.players[player as usize].techs, tech)
     }
     pub fn unit_at(&self, tile: usize) -> Option<usize> {
-        self.units.iter().position(|u| u.alive && u.tile as usize == tile)
+        self.units[..self.n_units as usize].iter().position(|u| u.alive && u.tile as usize == tile)
     }
     pub fn city_at(&self, tile: usize) -> Option<usize> {
         let id = self.tiles[tile].city;

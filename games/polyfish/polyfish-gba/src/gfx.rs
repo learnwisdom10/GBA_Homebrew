@@ -1,15 +1,16 @@
 //! Isometric 4bpp board. Shared world palette, starfield void, faceted land.
 
 use agb::display::{
-    GraphicsFrame, Palette16, Priority, Rgb, Rgb15,
     object::{DynamicSprite16, Object, PaletteVram, Size, SpriteVram},
     tiled::{DynamicTile16, RegularBackground, RegularBackgroundSize, TileEffect, TileFormat},
+    GraphicsFrame, Palette16, Priority, Rgb, Rgb15,
 };
-use alloc::boxed::Box;
-use polyfish_core::{Resource, Structure, UnitKind};
-
-pub const VIEW_Y: i32 = 8;
-pub const VIEW_H: i32 = 136;
+use agb::{
+    external::portable_atomic::{AtomicU32, Ordering},
+    interrupt::{self, Interrupt, InterruptHandler},
+};
+use alloc::{boxed::Box, vec, vec::Vec};
+use polyfish_core::{Resource, Structure, Tribe, UnitKind};
 
 pub const STY_NORM: u8 = 0;
 pub const STY_PICK: u8 = 1;
@@ -17,32 +18,46 @@ pub const STY_GOLD: u8 = 2;
 pub const STY_GOOD: u8 = 3;
 pub const STY_DIM: u8 = 4;
 pub const STY_BAD: u8 = 5;
+pub const STY_HEADER: u8 = 6;
+pub const STY_LIST: u8 = 7;
+pub const STY_READY: u8 = 8;
+pub const STY_LOCKED: u8 = 9;
+pub const STY_KNOWN: u8 = 10;
 
 const COLS: usize = 30;
 const ROWS: usize = 20;
-const HALF: [i32; 8] = [2, 4, 6, 8, 8, 6, 4, 2];
+const HALF: [i32; 16] = [1, 3, 5, 7, 9, 11, 13, 15, 16, 14, 12, 10, 8, 6, 4, 2];
 
 pub struct Gfx {
-    pub map: RegularBackground,
-    pub hud: RegularBackground,
+    world: WorldCache,
+    hud: RegularBackground,
     font: [DynamicTile16; 48],
-    canvas: Box<[DynamicTile16]>,
-    bar: DynamicTile16,
+    chrome: [DynamicTile16; 5],
+    hud_cells: Box<[u16]>,
+    last_hud: Box<[u16]>,
+
+    spark: SpriteVram,
     cursor: SpriteVram,
     unit_spr: [SpriteVram; 13],
     marker: SpriteVram,
     marker_hot: SpriteVram,
     icon: [SpriteVram; 12],
     digit: [SpriteVram; 10],
-    palettes: [PaletteVram; 13],
+    palettes: [PaletteVram; 14],
+    palette_key: Option<Option<[Tribe; 2]>>,
+    last_commit: u32,
+    _vblank_handler: InterruptHandler,
 }
 
 /// Explored cell for the isometric rasterizer. `kind` 0 stays starfield.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct IsoCell {
     pub kind: u8,
     pub owner: u8,
     pub road: bool,
+    pub occupied: bool,
+    pub climate: u8,
+    pub town_level: u8,
 }
 
 fn rgb(r: u8, g: u8, b: u8) -> Rgb15 {
@@ -53,24 +68,54 @@ fn pal(colors: [Rgb15; 16]) -> Palette16 {
     Palette16::new(colors)
 }
 
-fn world_pal() -> Palette16 {
+fn climate_colors(tribe: Tribe) -> (Rgb15, Rgb15) {
+    let (shade, light) = match tribe {
+        Tribe::Bardur => ((142, 179, 194), (214, 234, 231)),
+        Tribe::Oumaji => ((196, 151, 72), (250, 213, 116)),
+        Tribe::Vengir => ((77, 70, 89), (124, 112, 126)),
+        Tribe::Zebasi => ((166, 147, 69), (216, 198, 99)),
+        Tribe::Quetzali | Tribe::Kickoo => ((75, 144, 109), (133, 194, 129)),
+        Tribe::Hoodrick | Tribe::Yadakk => ((144, 137, 71), (200, 185, 101)),
+        _ => ((110, 151, 74), (175, 203, 118)),
+    };
+    (
+        rgb(shade.0, shade.1, shade.2),
+        rgb(light.0, light.1, light.2),
+    )
+}
+
+fn world_pal(tribes: Option<[Tribe; 2]>) -> Palette16 {
+    let [a, b] = tribes
+        .map(|[a, b]| [climate_colors(a), climate_colors(b)])
+        .unwrap_or([
+            (rgb(194, 148, 87), rgb(239, 203, 139)),
+            (rgb(143, 174, 184), rgb(211, 228, 223)),
+        ]);
     pal([
         rgb(0, 0, 0),
-        rgb(5, 6, 14),
-        rgb(232, 238, 248),
-        rgb(168, 112, 36),
-        rgb(236, 186, 72),
-        rgb(132, 170, 204),
-        rgb(230, 242, 252),
-        rgb(112, 98, 62),
-        rgb(186, 164, 104),
-        rgb(16, 78, 34),
-        rgb(52, 148, 62),
-        rgb(248, 252, 255),
-        rgb(120, 78, 40),
-        rgb(32, 78, 160),
-        rgb(140, 196, 230),
-        rgb(96, 60, 32),
+        rgb(13, 24, 38),
+        rgb(46, 64, 77),
+        a.0,
+        a.1,
+        b.0,
+        b.1,
+        if tribes.is_some() {
+            rgb(50, 63, 84)
+        } else {
+            rgb(115, 144, 90)
+        },
+        if tribes.is_some() {
+            rgb(65, 80, 100)
+        } else {
+            rgb(166, 187, 118)
+        },
+        rgb(34, 69, 65),
+        rgb(69, 125, 89),
+        rgb(252, 240, 211),
+        rgb(98, 98, 108),
+        rgb(39, 85, 113),
+        rgb(92, 161, 175),
+        rgb(133, 93, 68),
     ])
 }
 
@@ -78,43 +123,50 @@ fn hud_pal(paper: Rgb15, ink: Rgb15) -> Palette16 {
     let mut c = [rgb(0, 0, 0); 16];
     c[1] = paper;
     c[2] = ink;
+    c[3] = rgb(71, 122, 138);
     pal(c)
 }
 
-pub fn apply_bg(frame: &mut GraphicsFrame) {
-    let paper = rgb(8, 10, 18);
+fn apply_bg(frame: &mut GraphicsFrame, tribes: Option<[Tribe; 2]>) {
+    let paper = rgb(15, 25, 40);
+    let rail = rgb(29, 48, 65);
     let pals = [
-        world_pal(),
-        hud_pal(paper, rgb(242, 238, 228)),
-        hud_pal(rgb(36, 104, 220), rgb(255, 255, 255)),
-        hud_pal(paper, rgb(242, 196, 64)),
-        hud_pal(paper, rgb(96, 220, 128)),
-        hud_pal(paper, rgb(120, 128, 148)),
-        hud_pal(paper, rgb(255, 96, 88)),
+        world_pal(tribes),
+        hud_pal(paper, rgb(235, 244, 243)),
+        hud_pal(rgb(248, 197, 103), rgb(23, 35, 48)),
+        hud_pal(paper, rgb(255, 212, 125)),
+        hud_pal(paper, rgb(143, 223, 183)),
+        hud_pal(paper, rgb(154, 178, 196)),
+        hud_pal(paper, rgb(255, 144, 129)),
+        hud_pal(rail, rgb(231, 246, 247)),
+        hud_pal(rgb(23, 38, 55), rgb(213, 230, 234)),
+        hud_pal(rgb(23, 38, 55), rgb(119, 225, 196)),
+        hud_pal(rgb(23, 38, 55), rgb(149, 169, 185)),
+        hud_pal(rgb(23, 38, 55), rgb(220, 201, 144)),
     ];
-    for (i, p) in pals.iter().enumerate() {
-        frame.set_background_palette(i as u8, p);
-    }
+    frame.set_background_palettes(&pals);
 }
 
 /// Top point of map cell `(col, row)`. The diamond is drawn below this point.
-pub fn tile_top(col: i32, row: i32, dim: i32) -> (i32, i32) {
-    let origin_y = 76 - (dim - 1) * 4;
-    (120 + (col - row) * 8, origin_y + (col + row) * 4)
+pub const fn tile_top(col: i32, row: i32, dim: i32) -> (i32, i32) {
+    let origin_y = 70 - (dim - 1) * 8;
+    (120 + (col - row) * 16, origin_y + (col + row) * 8)
 }
 
 /// Top-left of a 16×16 sprite centered on that diamond.
 pub fn anchor(col: i32, row: i32, dim: i32) -> (i32, i32) {
     let (x, y) = tile_top(col, row, dim);
-    (x - 8, y - 4)
+    (x - 8, y)
+}
+
+static VBLANKS: AtomicU32 = AtomicU32::new(0);
+
+fn scanline() -> u16 {
+    // VCOUNT is a read-only display register on GBA.
+    unsafe { (0x0400_0006 as *const u16).read_volatile() }
 }
 
 pub fn boot() -> Gfx {
-    let map = RegularBackground::new(
-        Priority::P1,
-        RegularBackgroundSize::Background32x32,
-        TileFormat::FourBpp,
-    );
     let hud = RegularBackground::new(
         Priority::P0,
         RegularBackgroundSize::Background32x32,
@@ -126,21 +178,24 @@ pub fn boot() -> Gfx {
         draw_glyph(tile, i as u8);
     }
 
-    let mut canvas = alloc::vec::Vec::with_capacity(COLS * ROWS);
-    for _ in 0..(COLS * ROWS) {
-        canvas.push(DynamicTile16::new().fill_with(1));
+    let mut chrome = core::array::from_fn(|_| DynamicTile16::new().fill_with(1));
+    chrome[1].data_mut()[0] = 0x33333333;
+    chrome[2].data_mut()[7] = 0x33333333;
+    for word in chrome[3].data_mut() {
+        *word = 0x11111113;
     }
-    let canvas = canvas.into_boxed_slice();
-    let bar = DynamicTile16::new().fill_with(1);
+    for word in chrome[4].data_mut() {
+        *word = 0x31111111;
+    }
 
     let tribe_colors: [Rgb15; 12] = [
         rgb(196, 48, 42),
         rgb(46, 96, 214),
-        rgb(36, 110, 78),
+        rgb(68, 79, 91),
         rgb(214, 154, 36),
         rgb(32, 156, 176),
         rgb(78, 150, 48),
-        rgb(168, 120, 210),
+        rgb(193, 148, 44),
         rgb(88, 90, 104),
         rgb(214, 112, 36),
         rgb(150, 78, 186),
@@ -148,7 +203,13 @@ pub fn boot() -> Gfx {
         rgb(176, 78, 42),
     ];
     let palettes = core::array::from_fn(|i| {
-        let body = if i < 12 { tribe_colors[i] } else { rgb(232, 236, 242) };
+        let body = if i < 12 {
+            tribe_colors[i]
+        } else if i == 13 {
+            rgb(209, 85, 139)
+        } else {
+            rgb(232, 236, 242)
+        };
         let p = pal([
             rgb(0, 0, 0),
             rgb(70, 190, 78),
@@ -171,9 +232,35 @@ pub fn boot() -> Gfx {
     });
     let ui = palettes[12].clone().single().expect("single pal");
 
-    let mut cursor_buf = DynamicSprite16::new(Size::S16x16);
+    let mut cursor_buf = DynamicSprite16::new(Size::S32x16);
     cursor_buf.clear(0);
-    paint_ellipse(&mut cursor_buf, 12, true);
+    for (x, y, dx, dy) in [
+        (0, 8, 1, -1),
+        (31, 8, -1, -1),
+        (15, 0, 1, 1),
+        (16, 15, -1, -1),
+    ] {
+        for i in 0..6 {
+            for side in [-1, 1] {
+                let px = if x == 0 || x == 31 {
+                    x + dx * i
+                } else {
+                    x + side * i
+                };
+                let py = if x == 0 || x == 31 {
+                    y + side * (i / 2)
+                } else {
+                    y + dy * (i / 2)
+                };
+                if (0..32).contains(&px) && (0..16).contains(&py) {
+                    if py + 1 < 16 {
+                        cursor_buf.set_pixel(px as usize, (py + 1) as usize, 6);
+                    }
+                    cursor_buf.set_pixel(px as usize, py as usize, if i < 2 { 11 } else { 12 });
+                }
+            }
+        }
+    }
 
     let mut move_ring = DynamicSprite16::new(Size::S16x16);
     move_ring.clear(0);
@@ -182,39 +269,69 @@ pub fn boot() -> Gfx {
     hot_ring.clear(0);
     paint_ellipse(&mut hot_ring, 2, false);
 
-    let mut unit_buf: [DynamicSprite16; 13] = core::array::from_fn(|_| DynamicSprite16::new(Size::S16x16));
+    for i in 0..5 {
+        spx(&mut hot_ring, 6 + i, 6 + i, 2);
+        spx(&mut hot_ring, 10 - i, 6 + i, 2);
+    }
+    let mut burst = DynamicSprite16::new(Size::S16x16);
+    burst.clear(0);
+    for i in 0..5 {
+        for (dx, dy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+            spx(
+                &mut burst,
+                8 + dx * (3 + i),
+                8 + dy * (3 + i),
+                if i % 2 == 0 { 11 } else { 12 },
+            );
+        }
+    }
+    let mut unit_buf: [DynamicSprite16; 13] =
+        core::array::from_fn(|_| DynamicSprite16::new(Size::S16x16));
     for (i, s) in unit_buf.iter_mut().enumerate() {
         s.clear(0);
         paint_unit(s, UnitKind::from_u8(i as u8));
     }
-    let mut icon_buf: [DynamicSprite16; 12] = core::array::from_fn(|_| DynamicSprite16::new(Size::S16x16));
+    let mut icon_buf: [DynamicSprite16; 12] =
+        core::array::from_fn(|_| DynamicSprite16::new(Size::S16x16));
     for (i, s) in icon_buf.iter_mut().enumerate() {
         s.clear(0);
         paint_icon(s, i as u8);
     }
-    let mut digit_buf: [DynamicSprite16; 10] = core::array::from_fn(|_| DynamicSprite16::new(Size::S8x8));
+    let mut digit_buf: [DynamicSprite16; 10] =
+        core::array::from_fn(|_| DynamicSprite16::new(Size::S8x8));
     for (i, s) in digit_buf.iter_mut().enumerate() {
         s.clear(0);
         paint_digit(s, i as u8);
     }
 
-    let mut gfx = Gfx {
-        map,
+    Gfx {
+        world: WorldCache::new(),
+        palette_key: None,
+        last_commit: VBLANKS.load(Ordering::Relaxed),
+        // The interrupt handler only updates a counter in RAM.
+        _vblank_handler: unsafe {
+            interrupt::add_interrupt_handler(Interrupt::VBlank, |_| {
+                VBLANKS.store(
+                    VBLANKS.load(Ordering::Relaxed).wrapping_add(1),
+                    Ordering::Relaxed,
+                );
+            })
+        },
         hud,
+        hud_cells: alloc::vec![0u16;COLS*ROWS].into_boxed_slice(),
+        last_hud: alloc::vec![u16::MAX;COLS*ROWS].into_boxed_slice(),
+        spark: burst.to_vram(ui.clone()),
+
         font,
-        canvas,
-        bar,
+        chrome,
         cursor: cursor_buf.to_vram(ui.clone()),
-        unit_spr: core::array::from_fn(|i| unit_buf[i].to_vram(palettes[12].clone().single().expect("pal"))),
+        unit_spr: core::array::from_fn(|i| unit_buf[i].to_vram(ui.clone())),
         marker: move_ring.to_vram(ui.clone()),
         marker_hot: hot_ring.to_vram(ui.clone()),
         icon: core::array::from_fn(|i| icon_buf[i].to_vram(ui.clone())),
         digit: core::array::from_fn(|i| digit_buf[i].to_vram(ui.clone())),
         palettes,
-    };
-    gfx.attach();
-    gfx.clear_stars();
-    gfx
+    }
 }
 
 fn spx(s: &mut DynamicSprite16, x: i32, y: i32, c: u8) {
@@ -347,19 +464,46 @@ fn paint_unit(s: &mut DynamicSprite16, kind: UnitKind) {
     }
 }
 
+fn stamp(s: &mut DynamicSprite16, x: i32, y: i32, rows: &[&str]) {
+    for (dy, row) in rows.iter().enumerate() {
+        for (dx, ch) in row.bytes().enumerate() {
+            let ink = match ch {
+                b'1'..=b'9' => ch - b'0',
+                b'a'..=b'f' => ch - b'a' + 10,
+                _ => continue,
+            };
+            spx(s, x + dx as i32, y + dy as i32, ink);
+        }
+    }
+}
+
 fn figure(s: &mut DynamicSprite16, wide: bool) {
-    srect(s, 6, 2, 4, 3, 5);
-    spx(s, 7, 3, 6);
-    spx(s, 9, 3, 6);
-    let body_w = if wide { 6 } else { 4 };
-    let body_x = 8 - body_w / 2;
-    srect(s, body_x, 5, body_w, 4, 4);
-    srect(s, body_x, 9, 2, 4, 4);
-    srect(s, body_x + body_w - 2, 9, 2, 4, 4);
-    spx(s, body_x - 1, 6, 4);
-    spx(s, body_x + body_w, 6, 4);
-    srect(s, body_x, 13, 2, 1, 10);
-    srect(s, body_x + body_w - 2, 13, 2, 1, 10);
+    stamp(
+        s,
+        1,
+        0,
+        &[
+            "      4444    ",
+            "     4bbbb4   ",
+            "     444444   ",
+            "    6555556   ",
+            "    6556566   ",
+            "     755576   ",
+            "   444bb444   ",
+            "  64544b4446  ",
+            "  65544b4456  ",
+            "   579997556  ",
+            "    4444446   ",
+            "    444 446   ",
+            "    777 776   ",
+            "   6666 666   ",
+        ],
+    );
+    if !wide {
+        spx(s, 3, 7, 7);
+        srect(s, 2, 4, 2, 5, 7);
+        spx(s, 2, 3, 12);
+    }
 }
 
 fn mount(s: &mut DynamicSprite16, knight: bool) {
@@ -396,39 +540,66 @@ fn boat(s: &mut DynamicSprite16, sail: bool, ram: bool) {
 
 fn paint_icon(s: &mut DynamicSprite16, kind: u8) {
     match kind {
-        0 => {
-            for i in 0..5 {
-                spx(s, 8 - i, 6 - i, 13);
-                spx(s, 8 + i, 6 - i, 13);
-                spx(s, 8 - i, 7 - i, 13);
-                spx(s, 8 + i, 7 - i, 13);
-            }
-            srect(s, 4, 7, 8, 6, 7);
-            srect(s, 7, 9, 2, 4, 6);
-        }
-        1 => {
-            srect(s, 3, 6, 10, 8, 9);
-            srect(s, 4, 3, 8, 3, 13);
-            spx(s, 8, 1, 12);
-            spx(s, 7, 2, 12);
-            spx(s, 9, 2, 12);
-            spx(s, 8, 2, 12);
-            srect(s, 7, 9, 2, 5, 6);
-            spx(s, 5, 8, 15);
-            spx(s, 10, 8, 15);
-        }
+        0 => stamp(
+            s,
+            1,
+            2,
+            &[
+                "       c      ",
+                "      c7c     ",
+                "     c737c    ",
+                "    c73737c   ",
+                "   c7777737c  ",
+                "  cccccccccc  ",
+                "   55559997   ",
+                "   5a559a97   ",
+                "   5a57aa97   ",
+                "   7777aa77   ",
+                "    666666    ",
+            ],
+        ),
+        1 => stamp(
+            s,
+            0,
+            0,
+            &[
+                "       6        ",
+                "       6444     ",
+                "       644      ",
+                "      ddd       ",
+                "     dccdd      ",
+                "  9  99999  9   ",
+                " 9b9 9b599 9b9  ",
+                " 99999b5999999  ",
+                " 9b995bb599b99  ",
+                " 9a995bb595a99  ",
+                " 9b995aaa95b99  ",
+                " 95595aaa95599  ",
+                "  9997aaa7999   ",
+                "   666666666    ",
+            ],
+        ),
         2 => {
             srect(s, 4, 8, 3, 5, 9);
             srect(s, 9, 6, 3, 7, 9);
             srect(s, 3, 12, 10, 2, 10);
             spx(s, 6, 5, 11);
         }
-        3 => {
-            srect(s, 6, 5, 4, 4, 2);
-            spx(s, 7, 4, 14);
-            spx(s, 8, 9, 14);
-            spx(s, 5, 7, 1);
-        }
+        3 => stamp(
+            s,
+            2,
+            4,
+            &[
+                "     e1e   ",
+                "  e1 7e    ",
+                "  7 dd2d   ",
+                " d2db22d e ",
+                " db2d227d7 ",
+                " d22777db2d",
+                " 77   dd22d",
+                "       777 ",
+            ],
+        ),
         4 => {
             for x in 4..12 {
                 spx(s, x, 12, 1);
@@ -440,19 +611,37 @@ fn paint_icon(s: &mut DynamicSprite16, kind: u8) {
                 }
             }
         }
-        5 => {
-            srect(s, 5, 7, 6, 3, 15);
-            spx(s, 11, 8, 15);
-            spx(s, 4, 8, 11);
-            spx(s, 7, 8, 6);
-        }
-        6 => {
-            srect(s, 4, 7, 7, 3, 7);
-            srect(s, 9, 5, 3, 3, 7);
-            spx(s, 11, 6, 6);
-            srect(s, 5, 10, 1, 3, 6);
-            srect(s, 8, 10, 1, 3, 6);
-        }
+        5 => stamp(
+            s,
+            1,
+            5,
+            &[
+                "      b8     ",
+                "     8888   8",
+                "   8bbb888 88",
+                "  8b6b8888888",
+                "  88888ff8 88",
+                "    ffff    f",
+                "      f      ",
+            ],
+        ),
+        6 => stamp(
+            s,
+            1,
+            3,
+            &[
+                "         7 7 ",
+                "        7c77 ",
+                "        7757 ",
+                "   7ccc77767 ",
+                "  7755577557 ",
+                " 7c7777777   ",
+                "  7777777    ",
+                "   7a  77    ",
+                "   7   7a    ",
+                "  aa   aa    ",
+            ],
+        ),
         7 => {
             srect(s, 5, 7, 6, 4, 9);
             spx(s, 6, 6, 11);
@@ -492,9 +681,10 @@ pub fn structure_icon(structure: Structure) -> Option<usize> {
         Structure::Ruin => Some(2),
         Structure::Farm | Structure::Lumber | Structure::Windmill | Structure::Sawmill => Some(8),
         Structure::Port => Some(9),
-        Structure::Temple | Structure::ForestTemple | Structure::MountainTemple | Structure::WaterTemple => {
-            Some(10)
-        }
+        Structure::Temple
+        | Structure::ForestTemple
+        | Structure::MountainTemple
+        | Structure::WaterTemple => Some(10),
         Structure::Mine | Structure::Forge | Structure::Market => Some(11),
         _ => None,
     }
@@ -551,15 +741,15 @@ const GLYPHS: [&[u8]; 48] = [
     &[0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
     &[0x00, 0x00, 0x04, 0x00, 0x04, 0x00, 0x00],
     &[0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
-    &[0x00, 0x04, 0x00, 0x04, 0x04, 0x04, 0x04],
+    &[0x00, 0x04, 0x04, 0x1f, 0x04, 0x04, 0x00],
     &[0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
     &[0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C],
-    &[0x04, 0x0E, 0x1F, 0x04, 0x04, 0x04, 0x04],
+    &[0x00, 0x04, 0x0E, 0x1F, 0x0E, 0x1B, 0x00],
     &[0x01, 0x02, 0x04, 0x08, 0x10, 0x00, 0x00],
     &[0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F],
-    &[0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00],
+    &[0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02],
     &[0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F],
-    &[0, 0, 0, 0, 0, 0, 0],
+    &[0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08],
 ];
 
 fn glyph_index(ch: u8) -> usize {
@@ -575,6 +765,8 @@ fn glyph_index(ch: u8) -> usize {
         b'*' => 42,
         b'/' => 43,
         b'_' => 44,
+        b'>' => 47,
+        b'<' => 45,
         _ => 0,
     }
 }
@@ -591,7 +783,7 @@ fn draw_glyph(tile: &mut DynamicTile16, index: u8) {
     for (y, row) in rows.iter().enumerate() {
         for x in 0..5 {
             if row & (1 << (4 - x)) != 0 && x + 1 < 8 && y < 8 {
-                tile.set_pixel(x + 1, y, 2);
+                tile.set_pixel(x + 1, y + 1, 2);
             }
         }
     }
@@ -604,245 +796,663 @@ fn style_palette(style: u8) -> u8 {
         STY_GOOD => 4,
         STY_DIM => 5,
         STY_BAD => 6,
+        STY_HEADER => 7,
+        STY_LIST => 8,
+        STY_READY => 9,
+        STY_LOCKED => 10,
+        STY_KNOWN => 11,
         _ => 1,
     }
 }
 
-fn fill_solid(tile: &mut DynamicTile16, colour: u8) {
-    let colour_index = u32::from(colour & 15);
-    let mut value = 0u32;
-    for i in 0..8 {
-        value |= colour_index << (i * 4);
-    }
-    tile.data_mut().fill(value);
+type Pattern = [u32; 8];
+
+// Tile-aligned world coordinates cover both board sizes and tall terrain.
+// The star texture repeats outside that rectangle without consuming cache space.
+const WORLD_X: i32 = -112;
+const WORLD_Y: i32 = -48;
+const WORLD_COLS: usize = 58;
+const WORLD_ROWS: usize = 32;
+const STREAM_COLS: usize = 32;
+const STREAM_ROWS: usize = 21;
+const STREAM_LEN: usize = STREAM_COLS * STREAM_ROWS;
+
+const WIDTH: i32 = WORLD_COLS as i32 * 8;
+const HEIGHT: i32 = WORLD_ROWS as i32 * 8;
+type Backdrop = [Pattern; WORLD_COLS * WORLD_ROWS];
+
+#[derive(Clone, Copy)]
+struct DrawBounds {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
 }
 
-impl Gfx {
-    fn attach(&mut self) {
-        let effect = TileEffect::new(false, false, 0);
-        for y in 0..ROWS {
-            for x in 0..COLS {
-                let tile = &self.canvas[y * COLS + x] as *const DynamicTile16;
-                self.map.set_tile_dynamic16((x as i32, y as i32), unsafe { &*tile }, effect);
+const FULL_BOARD: DrawBounds = DrawBounds {
+    left: 0,
+    top: 0,
+    right: WIDTH,
+    bottom: HEIGHT,
+};
+static STARS: Backdrop = backdrop(0);
+static TINY_FOG: Backdrop = backdrop(11);
+static SMALL_FOG: Backdrop = backdrop(14);
+
+const fn stars(x: i32, y: i32) -> Pattern {
+    let hash = (x as u32).wrapping_mul(0x9e3779b1) ^ (y as u32).wrapping_mul(0x7feb352d);
+    let mut pattern = [0x11111111; 8];
+    if (hash ^ (hash >> 16)) % 13 == 0 {
+        pattern[(hash & 7) as usize] ^= 3 << (((hash >> 8) & 7) * 4);
+    }
+    pattern
+}
+
+// Baking the undisturbed fog in ROM avoids rasterizing up to 196 diamonds
+// on every reveal. The runtime draws discovered terrain over this background.
+const fn backdrop(dim: i32) -> Backdrop {
+    let mut art = [[0; 8]; WORLD_COLS * WORLD_ROWS];
+    let mut i = 0;
+    while i < art.len() {
+        art[i] = stars(
+            WORLD_X / 8 + (i % WORLD_COLS) as i32,
+            WORLD_Y / 8 + (i / WORLD_COLS) as i32,
+        );
+        i += 1;
+    }
+    let mut row = 0;
+    while row < dim {
+        let mut col = 0;
+        while col < dim {
+            let (x, y) = tile_top(col, row, dim);
+            let peak = (col * 5 + row * 3) % 7 - 3;
+            let mut dy = 0i32;
+            while dy < 16 {
+                let half = HALF[dy as usize];
+                let mut dx = -half;
+                while dx < half {
+                    let ink = if dy < 7 && dx < peak {
+                        8
+                    } else if dx > peak + (dy - 6).abs() {
+                        2
+                    } else {
+                        7
+                    };
+                    let px = (x + dx - WORLD_X) as usize;
+                    let py = (y + dy - WORLD_Y) as usize;
+                    let word = &mut art[(py / 8) * WORLD_COLS + px / 8][py & 7];
+                    let shift = (px & 7) * 4;
+                    *word = (*word & !(15 << shift)) | ((ink as u32) << shift);
+                    dx += 1;
+                }
+                dy += 1;
             }
+            col += 1;
+        }
+        row += 1;
+    }
+    art
+}
+
+struct Upload {
+    slot: usize,
+    destination: *mut u32,
+    words: usize,
+}
+
+struct WorldCache {
+    map: RegularBackground,
+    pixels: Box<[Pattern]>,
+    tiles: Box<[DynamicTile16]>,
+    resident: Box<[Pattern]>,
+    dirty: Box<[bool]>,
+    view: Option<(i32, i32)>,
+    changed: bool,
+    pending_upload: bool,
+    uploads: Vec<Upload>,
+    clip: DrawBounds,
+    board: Option<(i32, Box<[IsoCell]>)>,
+}
+
+impl WorldCache {
+    fn new() -> Self {
+        Self {
+            map: RegularBackground::new(
+                Priority::P1,
+                RegularBackgroundSize::Background32x32,
+                TileFormat::FourBpp,
+            ),
+            pixels: vec![[0; 8]; WORLD_COLS * WORLD_ROWS].into_boxed_slice(),
+            tiles: (0..STREAM_LEN)
+                .map(|_| DynamicTile16::new().fill_with(0))
+                .collect(),
+            resident: vec![[0; 8]; STREAM_LEN].into_boxed_slice(),
+            dirty: vec![false; STREAM_LEN].into_boxed_slice(),
+            view: None,
+            changed: true,
+            pending_upload: false,
+            uploads: Vec::with_capacity(STREAM_LEN / 2),
+            clip: FULL_BOARD,
+            board: None,
         }
     }
 
-    pub fn clear_stars(&mut self) {
-        for (i, tile) in self.canvas.iter_mut().enumerate() {
-            fill_solid(tile, 1);
-            let h = (i as u32).wrapping_mul(1103515245).wrapping_add(12345);
-            if h % 11 == 0 {
-                tile.set_pixel(((h >> 8) & 7) as usize, ((h >> 16) & 7) as usize, 2);
+    fn pattern(&self, tile_x: i32, tile_y: i32) -> Pattern {
+        let col = tile_x - WORLD_X / 8;
+        let row = tile_y - WORLD_Y / 8;
+        if (0..WORLD_COLS as i32).contains(&col) && (0..WORLD_ROWS as i32).contains(&row) {
+            self.pixels[row as usize * WORLD_COLS + col as usize]
+        } else {
+            stars(tile_x, tile_y)
+        }
+    }
+
+    fn show(&mut self, frame: &mut GraphicsFrame, camera: (i32, i32)) {
+        let origin = (camera.0.div_euclid(8), camera.1.div_euclid(8));
+        let previous = self.view;
+        if self.changed || previous != Some(origin) {
+            for y in origin.1..origin.1 + STREAM_ROWS as i32 {
+                let new_row = previous
+                    .is_none_or(|(_, old_y)| !(old_y..old_y + STREAM_ROWS as i32).contains(&y));
+                let row_slot = y.rem_euclid(STREAM_ROWS as i32) as usize * STREAM_COLS;
+                let mut start_x = origin.0;
+                let mut end_x = origin.0 + STREAM_COLS as i32;
+                if !new_row && !self.changed {
+                    let (old_x, _) = previous.unwrap();
+                    if origin.0 >= old_x {
+                        start_x = start_x.max(old_x + STREAM_COLS as i32);
+                    } else {
+                        end_x = end_x.min(old_x);
+                    }
+                }
+                for x in start_x..end_x {
+                    let slot = row_slot + (x & 31) as usize;
+                    if new_row {
+                        self.map.set_tile_dynamic16(
+                            (x & 31, y & 31),
+                            &self.tiles[slot],
+                            TileEffect::new(false, false, 0),
+                        );
+                    }
+                    let pattern = self.pattern(x, y);
+                    if self.resident[slot] != pattern {
+                        self.resident[slot] = pattern;
+                        self.dirty[slot] = true;
+                        self.pending_upload = true;
+                    }
+                }
             }
-            if h % 29 == 0 {
-                tile.set_pixel(((h >> 4) & 7) as usize, ((h >> 12) & 7) as usize, 2);
+            self.view = Some(origin);
+            self.changed = false;
+        }
+        self.map
+            .set_scroll_pos((camera.0 & 255, camera.1 & 255))
+            .show(frame);
+    }
+
+    fn prepare_uploads(&mut self) {
+        // Find contiguous VRAM runs before VBlank so only DMA work remains.
+        if !self.pending_upload {
+            return;
+        }
+        self.pending_upload = false;
+        let mut slot = 0;
+        while slot < STREAM_LEN {
+            if !self.dirty[slot] {
+                slot += 1;
+                continue;
+            }
+            let first = slot;
+            let dest = self.tiles[first].data_mut().as_mut_ptr();
+            slot += 1;
+            while slot < STREAM_LEN
+                && self.dirty[slot]
+                && self.tiles[slot].data().as_ptr() == dest.wrapping_add((slot - first) * 8)
+            {
+                slot += 1;
+            }
+            self.uploads.push(Upload {
+                slot: first,
+                destination: dest,
+                words: (slot - first) * 8,
+            });
+            self.dirty[first..slot].fill(false);
+        }
+    }
+
+    fn upload(&mut self) {
+        for transfer in self.uploads.drain(..) {
+            // DMA3 is idle after agb's frame commit. Each run consists of
+            // adjacent tiles verified by prepare_uploads, and stays in VRAM.
+            unsafe {
+                (0x0400_00d4 as *mut u32)
+                    .write_volatile(self.resident[transfer.slot].as_ptr() as u32);
+                (0x0400_00d8 as *mut u32).write_volatile(transfer.destination as u32);
+                (0x0400_00dc as *mut u32).write_volatile(0x8400_0000 | transfer.words as u32);
+                while (0x0400_00dc as *const u32).read_volatile() & (1 << 31) != 0 {}
             }
         }
     }
 
     fn px(&mut self, x: i32, y: i32, c: u8) {
-        if (0..240).contains(&x) && (0..160).contains(&y) {
-            let ti = (y as usize / 8) * COLS + (x as usize / 8);
-            self.canvas[ti].set_pixel((x as usize) % 8, (y as usize) % 8, c);
+        let x = x - WORLD_X;
+        let y = y - WORLD_Y;
+        if (self.clip.left..self.clip.right).contains(&x)
+            && (self.clip.top..self.clip.bottom).contains(&y)
+        {
+            let (x, y) = (x as usize, y as usize);
+            let word = &mut self.pixels[(y / 8) * WORLD_COLS + x / 8][y & 7];
+            let shift = (x & 7) * 4;
+            *word = (*word & !(15 << shift)) | (u32::from(c) << shift);
         }
+    }
+
+    fn span(&mut self, left: i32, right: i32, y: i32, c: u8) {
+        let start = (left - WORLD_X).max(self.clip.left);
+        let end = (right - WORLD_X).min(self.clip.right);
+        let y = y - WORLD_Y;
+        if start >= end || !(self.clip.top..self.clip.bottom).contains(&y) {
+            return;
+        }
+        let (start, end, y) = (start as usize, end as usize, y as usize);
+        let base = y / 8 * WORLD_COLS;
+        let colour = u32::from(c) * 0x11111111;
+        for col in start / 8..=(end - 1) / 8 {
+            let lo = start.saturating_sub(col * 8);
+            let hi = (end - col * 8).min(8);
+            let mask = (u32::MAX << (lo * 4)) & (u32::MAX >> ((8 - hi) * 4));
+            let word = &mut self.pixels[base + col][y & 7];
+            *word = (*word & !mask) | (colour & mask);
+        }
+    }
+
+    fn redraw(&mut self, dim: i32, cells: &[IsoCell], bounds: DrawBounds) {
+        self.changed = true;
+        self.clip = bounds;
+        let backdrop = match dim {
+            11 => &TINY_FOG,
+            14 => &SMALL_FOG,
+            _ => &STARS,
+        };
+        for row in bounds.top as usize / 8..bounds.bottom as usize / 8 {
+            let start = row * WORLD_COLS + bounds.left as usize / 8;
+            let end = row * WORLD_COLS + bounds.right as usize / 8;
+            self.pixels[start..end].copy_from_slice(&backdrop[start..end]);
+        }
+        for depth in 0..dim * 2 - 1 {
+            for row in 0..dim {
+                let col = depth - row;
+                if !(0..dim).contains(&col) {
+                    continue;
+                }
+                let (x, y) = tile_top(col, row, dim);
+                let c = cells[(row * dim + col) as usize];
+                if c.kind == 255 || c.kind == 0 {
+                    continue;
+                }
+                let wx = x - WORLD_X;
+                let wy = y - WORLD_Y;
+                if wx + 16 <= bounds.left
+                    || wx - 16 >= bounds.right
+                    || wy + 20 <= bounds.top
+                    || wy - 4 >= bounds.bottom
+                {
+                    continue;
+                }
+                let (shade, light) = match c.kind {
+                    1 => (13, 14),
+                    2 => (2, 13),
+                    _ => match c.climate {
+                        0 => (3, 4),
+                        1 => (5, 6),
+                        _ => (7, 8),
+                    },
+                };
+                // Side faces are drawn first; adjacent front tiles cover interior faces.
+                for dx in -16i32..16 {
+                    let bottom = y + 15 - (dx.abs() / 2);
+                    for d in 1..=4 {
+                        self.px(
+                            x + dx,
+                            bottom + d,
+                            if c.kind <= 2 {
+                                13
+                            } else if d == 4 {
+                                2
+                            } else if dx < 0 {
+                                15
+                            } else {
+                                12
+                            },
+                        );
+                    }
+                }
+                for (h, &half) in HALF.iter().enumerate() {
+                    let py = y + h as i32;
+                    self.span(x - half, x + half, py, shade);
+                    if half > 1 && h != 15 {
+                        self.span(x - half + 1, x + half - 1, py, light);
+                    }
+                }
+                let seed = (col * 59 + row * 37) as usize;
+                if c.kind <= 2 {
+                    let ox = (seed % 7) as i32 - 5;
+                    for (dx, dy) in [(0, 0), (1, 0), (2, 0), (3, -1), (4, -1), (-4, 4), (-3, 4)] {
+                        self.px(x + ox + dx, y + 7 + dy, if c.kind == 1 { 11 } else { 14 });
+                    }
+                } else {
+                    for (dx, dy) in [(-6, 1), (-5, 1), (6, 2), (7, 1)] {
+                        self.px(x + dx + (seed % 3) as i32, y + 7 + dy, shade);
+                    }
+                }
+                if c.road {
+                    self.px(x, y + 8, 15);
+                    for (dc, dr) in [
+                        (1, 0),
+                        (-1, 0),
+                        (0, 1),
+                        (0, -1),
+                        (1, 1),
+                        (-1, -1),
+                        (1, -1),
+                        (-1, 1),
+                    ] {
+                        let (nc, nr) = (col + dc, row + dr);
+                        if (0..dim).contains(&nc)
+                            && (0..dim).contains(&nr)
+                            && cells[(nr * dim + nc) as usize].road
+                        {
+                            for j in 0..=8 {
+                                self.px(x + (dc - dr) * j, y + 8 + (dc + dr) * j / 2, 15);
+                            }
+                        }
+                    }
+                }
+                // Mark the territory perimeter independently of the underlying climate.
+                if c.owner < 2 {
+                    for (dc, dr, ex, ey, dir) in [
+                        (0, -1, 0, 0, 1),
+                        (1, 0, 15, 8, -1),
+                        (0, 1, 0, 15, -1),
+                        (-1, 0, -15, 8, 1),
+                    ] {
+                        let (nc, nr) = (col + dc, row + dr);
+                        if (0..dim).contains(&nc) && (0..dim).contains(&nr) {
+                            let next = cells[(nr * dim + nc) as usize];
+                            if next.kind != 0 && next.owner == c.owner {
+                                continue;
+                            }
+                        }
+                        let ink = if c.owner == 0 { 11 } else { 9 };
+                        for j in 1..15 {
+                            self.px(
+                                x + ex + dir * j,
+                                y + ey + if dr == 1 || dc == -1 { -j / 2 } else { j / 2 },
+                                ink,
+                            );
+                        }
+                    }
+                }
+                for &(dx, dy) in [(-8, 8), (7, 8), (-4, 13), (3, 4)]
+                    .iter()
+                    .take(c.town_level.saturating_sub(1) as usize)
+                {
+                    for j in 0..3 {
+                        for k in 0..4 {
+                            self.px(x + dx + k, y + dy + j, if k < 2 { 11 } else { 12 });
+                        }
+                    }
+                    for k in -1..5 {
+                        self.px(x + dx + k, y + dy - 1, 15);
+                    }
+                    self.px(x + dx + 1, y + dy - 2, 3);
+                }
+                match c.kind {
+                    4 => {
+                        self.pine(x - 7, y + 5, 5);
+                        if !c.occupied {
+                            self.pine(x + 2, y + 7, 8);
+                        }
+                        self.pine(x + 8, y + 9, 5);
+                    }
+                    5 => {
+                        self.peak(x - 5, y + 8, 7);
+                        self.peak(x + 2, y + 10, if c.occupied { 9 } else { 13 });
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn pine(&mut self, x: i32, base: i32, h: i32) {
+        self.px(x, base + 1, 15);
+        for r in 0..h {
+            let spread = (r * 3 / h + if r == h - 1 { 1 } else { 0 }).min(4);
+            for dx in -spread..=spread {
+                self.px(
+                    x + dx,
+                    base - h + r + 1,
+                    if dx < 0 || (r + 1) % 4 == 0 { 9 } else { 10 },
+                );
+            }
+        }
+    }
+
+    fn peak(&mut self, x: i32, base: i32, h: i32) {
+        for r in 0..h {
+            for dx in -r * 2 / 3..=r * 2 / 3 {
+                let snow = r < 3 || (r < 5 && (dx + r) % 3 != 0);
+                self.px(
+                    x + dx,
+                    base - h + r,
+                    if snow {
+                        if dx <= 0 {
+                            11
+                        } else {
+                            14
+                        }
+                    } else if dx <= 0 {
+                        12
+                    } else {
+                        2
+                    },
+                );
+            }
+        }
+    }
+
+    fn title_art(&mut self) {
+        self.board = None;
+        // A little coastal kingdom drawn with the same terrain and perspective as a match.
+        let mut cells = [IsoCell {
+            kind: 0,
+            owner: 255,
+            road: false,
+            occupied: false,
+            climate: 255,
+            town_level: 0,
+        }; 25];
+        let kinds = [
+            0, 2, 1, 2, 0, 2, 4, 5, 1, 2, 1, 5, 3, 3, 1, 2, 4, 3, 4, 2, 0, 1, 1, 2, 0,
+        ];
+        for (c, kind) in cells.iter_mut().zip(kinds) {
+            c.kind = if kind == 0 { 255 } else { kind };
+            if kind == 3 {
+                c.climate = 0;
+            }
+        }
+        self.redraw(5, &cells, FULL_BOARD);
+        for (i, ch) in b"POLYFISH".iter().enumerate() {
+            for (y, bits) in GLYPHS[glyph_index(*ch)].iter().enumerate() {
+                for x in 0..5 {
+                    if bits & (1 << (4 - x)) != 0 {
+                        for dy in 0..2 {
+                            for dx in 0..2 {
+                                self.px(
+                                    68 + i as i32 * 13 + x * 2 + dx,
+                                    3 + y as i32 * 2 + dy,
+                                    if y < 3 { 11 } else { 4 },
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Gfx {
+    pub fn show_world(
+        &mut self,
+        frame: &mut GraphicsFrame,
+        camera: (i32, i32),
+        tribes: Option<[Tribe; 2]>,
+    ) {
+        if self.palette_key != Some(tribes) {
+            self.palette_key = Some(tribes);
+            apply_bg(frame, tribes);
+        }
+        self.world.show(frame, camera);
+    }
+
+    pub fn finish_frame(&mut self, frame: GraphicsFrame) {
+        self.world.prepare_uploads();
+        // agb can reuse a VBlank that fired while this frame was being built.
+        // If it has nearly ended, wait for a fresh one before publishing any
+        // sprite, map or palette changes.
+        let elapsed = VBLANKS.load(Ordering::Relaxed) != self.last_commit;
+        if elapsed && !(160..=164).contains(&scanline()) {
+            agb::display::busy_wait_for_vblank();
+        }
+        frame.commit();
+        self.last_commit = VBLANKS.load(Ordering::Relaxed);
+        self.world.upload();
     }
 
     pub fn redraw(&mut self, dim: i32, cells: &[IsoCell]) {
-        self.clear_stars();
-        let n = dim;
-        if n <= 0 || cells.len() < (n * n) as usize {
-            return;
-        }
-        for sum in 0..(n * 2) {
-            for row in 0..n {
-                let col = sum - row;
-                if !(0..n).contains(&col) {
-                    continue;
-                }
-                let cell = &cells[(row * n + col) as usize];
-                if cell.kind == 0 {
-                    continue;
-                }
-                self.diamond(col, row, n, cell);
-                self.road(col, row, n, cells);
-            }
-        }
-        for sum in 0..(n * 2) {
-            for row in 0..n {
-                let col = sum - row;
-                if !(0..n).contains(&col) {
-                    continue;
-                }
-                let cell = &cells[(row * n + col) as usize];
-                self.feature(col, row, n, cell);
-            }
-        }
-    }
-
-    fn diamond(&mut self, col: i32, row: i32, dim: i32, cell: &IsoCell) {
-        let (shade, light) = match cell.kind {
-            1 => (13, 14),
-            2 => (13, 13),
-            _ => match cell.owner {
-                0 => (3, 4),
-                1 => (5, 6),
-                _ => (7, 8),
-            },
-        };
-        let (tx, ty) = tile_top(col, row, dim);
-        let flip = (col * 3 + row) & 1 == 0;
-        for y in 0..8 {
-            let half = HALF[y as usize];
-            for dx in -half..half {
-                let edge = dx == -half || dx == half - 1 || y == 0 || y == 7;
-                let lit = if flip { dx >= 0 } else { dx < 0 };
-                let c = if edge { shade } else if lit { light } else { shade };
-                self.px(tx + dx, ty + y, c);
-            }
-        }
-        let land = cell.kind >= 3;
-        if land && (col == dim - 1 || row == dim - 1) {
-            for extra in 1..=3 {
-                let c = if extra == 3 { 12 } else { 15 };
-                for dx in -2..2 {
-                    self.px(tx + dx, ty + 7 + extra, c);
-                }
-            }
-        }
-    }
-
-    fn road(&mut self, col: i32, row: i32, dim: i32, cells: &[IsoCell]) {
-        let here = &cells[(row * dim + col) as usize];
-        if !here.road {
-            return;
-        }
-        let (tx, ty) = tile_top(col, row, dim);
-        let x0 = tx;
-        let y0 = ty + 4;
-        self.px(x0, y0, 12);
-        let steps = [(1, 0), (-1, 0), (0, 1), (0, -1)];
-        for (dc, dr) in steps {
-            let nc = col + dc;
-            let nr = row + dr;
-            if !(0..dim).contains(&nc) || !(0..dim).contains(&nr) {
-                continue;
-            }
-            if !cells[(nr * dim + nc) as usize].road {
-                continue;
-            }
-            let x1 = x0 + (dc - dr) * 8;
-            let y1 = y0 + (dc + dr) * 4;
-            let steps_n = 4;
-            for i in 1..=steps_n {
-                self.px(x0 + (x1 - x0) * i / (steps_n * 2), y0 + (y1 - y0) * i / (steps_n * 2), 12);
-            }
-        }
-    }
-
-    fn feature(&mut self, col: i32, row: i32, dim: i32, cell: &IsoCell) {
-        let (tx, ty) = tile_top(col, row, dim);
-        match cell.kind {
-            4 => {
-                self.pine(tx - 3, ty - 1);
-                self.pine(tx + 3, ty + 1);
-            }
-            5 => {
-                let (body, tip) = match cell.owner {
-                    0 => (3, 4),
-                    1 => (6, 11),
-                    _ => (7, 8),
+        let bounds = if let Some((old_dim, old)) = &self.world.board {
+            if *old_dim == dim {
+                let mut bounds = DrawBounds {
+                    left: WIDTH,
+                    top: HEIGHT,
+                    right: 0,
+                    bottom: 0,
                 };
-                self.peak(tx, ty - 2, body, tip);
+                for (i, (before, after)) in old.iter().zip(cells).enumerate() {
+                    if before == after {
+                        continue;
+                    }
+                    let (x, y) = tile_top(i as i32 % dim, i as i32 / dim, dim);
+                    // Adjacent tiles also respond to a road, fog or border change.
+                    let (wx, wy) = (x - WORLD_X, y - WORLD_Y);
+                    bounds.left = bounds.left.min((wx - 48).max(0) & !7);
+                    bounds.top = bounds.top.min((wy - 24).max(0) & !7);
+                    bounds.right = bounds.right.max((wx + 55).min(WIDTH) & !7);
+                    bounds.bottom = bounds.bottom.max((wy + 43).min(HEIGHT) & !7);
+                }
+                if bounds.left >= bounds.right {
+                    return;
+                }
+                bounds
+            } else {
+                FULL_BOARD
             }
-            3 if cell.owner == 0 && (col * 5 + row * 3) % 4 == 0 => self.palm(tx, ty + 3),
-            _ => {}
+        } else {
+            FULL_BOARD
+        };
+        self.world.redraw(dim, cells, bounds);
+        if let Some((old_dim, old)) = &mut self.world.board {
+            if *old_dim == dim {
+                old.copy_from_slice(cells);
+                return;
+            }
         }
+        self.world.board = Some((dim, cells.into()));
     }
 
-    fn pine(&mut self, x: i32, y: i32) {
-        for i in 0..5 {
-            let h = i / 2;
-            for dx in -h..=h {
-                self.px(x + dx, y + i, if dx < 0 { 9 } else { 10 });
-            }
-        }
-        self.px(x, y + 5, 15);
-    }
-
-    fn peak(&mut self, x: i32, y: i32, body: u8, tip: u8) {
-        for i in 0..6 {
-            let h = (5 - i) / 2;
-            for dx in -h..=h {
-                self.px(x + dx, y + i, if i < 2 { tip } else { body });
-            }
-        }
-    }
-
-    fn palm(&mut self, x: i32, y: i32) {
-        self.px(x, y, 15);
-        self.px(x, y - 1, 15);
-        self.px(x - 2, y - 2, 10);
-        self.px(x + 2, y - 2, 10);
-        self.px(x, y - 2, 9);
-        self.px(x - 1, y - 3, 10);
-        self.px(x + 1, y - 3, 10);
+    pub fn title_art(&mut self) {
+        self.world.title_art();
     }
 
     pub fn clear_hud(&mut self) {
-        let effect = TileEffect::new(false, false, 1);
-        let blank = &self.font[0] as *const DynamicTile16;
-        for y in 0..20 {
-            for x in 0..30 {
-                self.hud.set_tile_dynamic16((x, y), unsafe { &*blank }, effect);
-            }
-        }
-    }
-
-    pub fn solid(&mut self) {
-        let effect = TileEffect::new(false, false, 1);
-        let bar = &self.bar as *const DynamicTile16;
-        for y in 0..20 {
-            for x in 0..30 {
-                self.hud.set_tile_dynamic16((x, y), unsafe { &*bar }, effect);
-            }
-        }
+        self.hud_cells.fill(0);
     }
 
     pub fn bar_row(&mut self, row: i32) {
-        let effect = TileEffect::new(false, false, 1);
-        let bar = &self.bar as *const DynamicTile16;
-        for x in 0..30 {
-            self.hud.set_tile_dynamic16((x, row), unsafe { &*bar }, effect);
+        self.fill(0, row, 30, 1, STY_NORM);
+    }
+
+    pub fn fill(&mut self, x: i32, y: i32, w: i32, h: i32, style: u8) {
+        let cell = (u16::from(style_palette(style)) << 8) | 48;
+        for row in y..y + h {
+            let start = (row * 30 + x) as usize;
+            self.hud_cells[start..start + w as usize].fill(cell);
         }
     }
 
-    pub fn panel(&mut self, x0: i32, y0: i32, w: i32, h: i32) {
-        let effect = TileEffect::new(false, false, 1);
-        let bar = &self.bar as *const DynamicTile16;
-        for y in y0..y0 + h {
-            for x in x0..x0 + w {
-                self.hud.set_tile_dynamic16((x, y), unsafe { &*bar }, effect);
-            }
+    pub fn panel(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        self.fill(x + 1, y + 1, w, h, STY_NORM);
+        self.fill(x, y, w, h, STY_NORM);
+        let edge = u16::from(style_palette(STY_HEADER)) << 8;
+        let top = (y * 30 + x) as usize;
+        let bottom = ((y + h - 1) * 30 + x) as usize;
+        self.hud_cells[top..top + w as usize].fill(edge | 49);
+        self.hud_cells[bottom..bottom + w as usize].fill(edge | 50);
+        for row in y + 1..y + h - 1 {
+            self.hud_cells[(row * 30 + x) as usize] = edge | 51;
+            self.hud_cells[(row * 30 + x + w - 1) as usize] = edge | 52;
         }
+    }
+
+    pub fn text_right(&mut self, edge: i32, row: i32, text: &str, style: u8) {
+        self.text_at(edge - text.len() as i32, row, text, style);
     }
 
     pub fn text_at(&mut self, mut col: i32, row: i32, s: &str, style: u8) -> i32 {
-        let effect = TileEffect::new(false, false, style_palette(style));
+        let palette = (style_palette(style) as u16) << 8;
         for ch in s.bytes() {
             if col >= 30 {
                 break;
             }
-            let g = glyph_index(ch);
-            let tile = &self.font[g] as *const DynamicTile16;
-            self.hud.set_tile_dynamic16((col, row), unsafe { &*tile }, effect);
+            let glyph = if ch == b' ' { 48 } else { glyph_index(ch) };
+            self.hud_cells[(row * 30 + col) as usize] = palette | glyph as u16;
             col += 1;
         }
         col
     }
 
-    pub fn text(&mut self, col: i32, row: i32, s: &str) {
-        self.text_at(col, row, s, STY_NORM);
+    pub fn show_hud(&mut self, frame: &mut GraphicsFrame) {
+        for (i, (&cell, previous)) in self
+            .hud_cells
+            .iter()
+            .zip(self.last_hud.iter_mut())
+            .enumerate()
+        {
+            if cell == *previous {
+                continue;
+            }
+            let g = (cell & 255) as usize;
+            let tile = if g >= 48 {
+                &self.chrome[g - 48]
+            } else {
+                &self.font[g]
+            };
+            self.hud.set_tile_dynamic16(
+                ((i % COLS) as i32, (i / COLS) as i32),
+                tile,
+                TileEffect::new(false, false, (cell >> 8) as u8),
+            );
+            *previous = cell;
+        }
+        self.hud.show(frame);
+    }
+
+    pub fn show_spark(&self, frame: &mut GraphicsFrame, x: i32, y: i32) {
+        let mut obj = Object::new(self.spark.clone());
+        obj.set_pos((x, y));
+        Self::show(obj, frame);
     }
 
     fn show(obj: Object, frame: &mut GraphicsFrame) {
@@ -853,25 +1463,46 @@ impl Gfx {
 
     pub fn show_cursor(&self, frame: &mut GraphicsFrame, x: i32, y: i32) {
         let mut obj = Object::new(self.cursor.clone());
-        obj.set_pos((x, y));
+        obj.set_pos((x - 8, y));
         Self::show(obj, frame);
     }
 
-    pub fn show_unit(&self, frame: &mut GraphicsFrame, kind: UnitKind, tribe: usize, x: i32, y: i32) {
+    pub fn show_unit(
+        &self,
+        frame: &mut GraphicsFrame,
+        kind: UnitKind,
+        tribe: usize,
+        x: i32,
+        y: i32,
+    ) {
         let mut obj = Object::new(self.unit_spr[kind as usize].clone());
-        obj.set_palette(self.palettes[tribe.min(11)].clone());
+        obj.set_palette(self.palettes[tribe.min(13)].clone());
         obj.set_pos((x, y));
         Self::show(obj, frame);
     }
 
-    pub fn show_icon(&self, frame: &mut GraphicsFrame, icon: usize, x: i32, y: i32) {
+    pub fn show_icon(
+        &self,
+        frame: &mut GraphicsFrame,
+        icon: usize,
+        x: i32,
+        y: i32,
+        tribe: Option<usize>,
+    ) {
         let mut obj = Object::new(self.icon[icon.min(11)].clone());
+        if let Some(t) = tribe {
+            obj.set_palette(self.palettes[t].clone());
+        }
         obj.set_pos((x, y));
         Self::show(obj, frame);
     }
 
     pub fn show_marker(&self, frame: &mut GraphicsFrame, x: i32, y: i32, attack: bool) {
-        let spr = if attack { self.marker_hot.clone() } else { self.marker.clone() };
+        let spr = if attack {
+            self.marker_hot.clone()
+        } else {
+            self.marker.clone()
+        };
         let mut obj = Object::new(spr);
         obj.set_pos((x, y));
         Self::show(obj, frame);
