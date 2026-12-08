@@ -17,6 +17,7 @@ LAB=134395392
 MUS=134296832
 SFX=134297088
 QUEST_ART=134297600
+CLASSIC_ART=134298112
 QUEST_COUNT=12
 TITLEBG=134316032
 PLAYBG=134356992
@@ -76,7 +77,6 @@ K_SHUF=49
 K_QMASK=51
 K_HELP=52
 K_NOMV=53
-K_LVF=54
 K_NEW=55
 K_PREF=56
 K_PX=57
@@ -105,7 +105,6 @@ K_SETTINGS_ROW=79
 K_PREV_BEST=864
 K_BEST_CHAIN=865
 K_VICTORY=866
-K_ICE_LEVEL=867
 K_SETTINGS_RETURN=868
 K_AWARDS=869
 K_AWARD_UNTIL=870
@@ -121,7 +120,12 @@ K_TURNS=883
 K_FROST_TURNS=884
 K_FROST_HP=885
 K_FROST_TOUCH=886
-K_STATE_END=887
+K_STAGE=887
+K_STAGE_LIMIT=888
+K_STAGE_SEED=889
+K_STAGE_CHAIN=890
+K_STAGE_COLOR=891
+K_STATE_END=892
 K_B=80
 K_O=160
 K_M=240
@@ -219,7 +223,6 @@ L_OFF=98
 L_PREV_BEST=99
 L_BEST_CHAIN=100
 L_ICE_LEFT=101
-L_ICE_LEVEL=102
 L_PAUSE_SETTINGS=103
 L_AWARDS=104
 L_OPEN_AWARDS=105
@@ -264,6 +267,21 @@ L_SAVE_WORD=156
 L_SKIP_WORD=157
 L_NEXT_WORD=158
 L_PLAY_WORD=159
+L_STAGE_NAME=160
+L_STAGE_RULE=166
+L_STAGE_COLOR=172
+L_POINTS=179
+L_SPECIALS=180
+L_CASCADES=181
+L_SECONDS=182
+L_RETRY_LEVEL=183
+STAGE_SCORE=0
+STAGE_COLOR=1
+STAGE_ICE=2
+STAGE_FORGE=3
+STAGE_GOLD=4
+STAGE_DASH=5
+STAGE_COUNT=6
 UI_SHADOW=48
 UI_INK=49
 UI_PANEL=50
@@ -825,6 +843,8 @@ def creation_bonus():
         i=i+1
     if get(K_QID)==5:setv(K_PROG,get(K_PROG)+flames)
     if get(K_QID)==6:setv(K_PROG,get(K_PROG)+stars)
+    if (get(K_KIND)==0)&(get(K_STAGE)==STAGE_FORGE):
+        setv(K_PROG,get(K_PROG)+flames+stars+hypers)
     return bonus
 def add_score(p):
     if p<0:p=0
@@ -836,6 +856,10 @@ def tally(extra):
     px=80
     py=64
     seen=0
+    classic=get(K_KIND)==0
+    stage=get(K_STAGE)
+    stage_color=get(K_STAGE_COLOR)
+    quest=get(K_QID)
     y=0
     while y<8:
         x=0
@@ -848,15 +872,18 @@ def tally(extra):
                     px=OX+x*GS
                     py=OY+y*GS-6
                     seen=1
-                if get(K_QID)==1:
+                if quest==1:
                     if color_only(v)==1:setv(K_PROG,get(K_PROG)+1)
-                if get(K_QID)==2:
+                if quest==2:
                     if o==1:setv(K_PROG,get(K_PROG)+1)
                     if o==2:setv(K_PROG,get(K_PROG)+2)
-                if get(K_QID)==3:
+                if quest==3:
                     if o==3:setv(K_PROG,get(K_PROG)+1)
-                if (get(K_QID)==4)|(get(K_QID)==10):
-                    if o==9:setv(K_PROG,get(K_PROG)+1)
+                if o==9:
+                    if (quest==4)|(quest==10)|(classic&(stage==STAGE_GOLD)):
+                        setv(K_PROG,get(K_PROG)+1)
+                if classic&(stage==STAGE_COLOR):
+                    if color_only(v)==stage_color:setv(K_PROG,get(K_PROG)+1)
             x=x+1
         y=y+1
     bonus=creation_bonus()
@@ -871,6 +898,9 @@ def tally(extra):
     if get(K_KIND)==4:cap=80
     if mult>cap:mult=cap
     pts=n*10*mult+bonus+extra
+    if classic:
+        if stage==STAGE_SCORE:setv(K_PROG,get(K_PROG)+pts)
+        if (stage==STAGE_DASH)&(mult==2):setv(K_PROG,get(K_PROG)+1)
     if bonus>0:setv(K_SPN,1)
     else:setv(K_SPN,0)
     add_score(pts)
@@ -905,6 +935,13 @@ def commit_clear():
             x=x+1
         y=y+1
     clear_flags()
+def random_gem():
+    colors=7
+    # Gold Seam gives yellow three slots in the refill distribution.
+    if (get(K_KIND)==0)&(get(K_STAGE)==STAGE_GOLD):colors=9
+    color=1+mod(rand(),colors)
+    if color>7:return 7
+    return color
 def gravity():
     anyf=0
     x=0
@@ -944,7 +981,7 @@ def gravity():
                 y=y+1
         i=0
         while i<n:
-            setcell(x,i,1+mod(rand(),7))
+            setcell(x,i,random_gem())
             setover(x,i,0)
             setfall(x,i,n*GS)
             anyf=1
@@ -955,7 +992,7 @@ def pick_initial(x,y):
     t=0
     c=1
     while t<16:
-        c=1+mod(rand(),7)
+        c=random_gem()
         bad=0
         if x>=2:
             if (cell(x-1,y)==c)&(cell(x-2,y)==c):bad=1
@@ -1160,8 +1197,6 @@ def setup_quest(q):
             setv(K_MOVES,2)
             setv(K_GOAL,1)
     if has_move()==0:plant_move()
-def retarget():
-    setv(K_GOAL,400+get(K_LEVEL)*500)
 def quest_met():
     q=get(K_QID)
     if q<0:return 0
@@ -1177,6 +1212,7 @@ def quest_met():
     if get(K_PROG)>=get(K_GOAL):return 1
     return 0
 def timed():
+    if (get(K_KIND)==0)&(get(K_STAGE)==STAGE_DASH):return 1
     if get(K_KIND)==1:return 1
     if get(K_KIND)==4:return 1
     if (get(K_KIND)==3)&(get(K_QID)==7):return 1
@@ -1380,47 +1416,85 @@ def end_game(reason):
         setv(K_QMASK,get(K_QMASK)|(1<<q))
         update_awards(1)
         save_sram()
-    if (reason==1)|((get(K_NEW)!=0)&(get(K_KIND)!=3)):
+    if (reason==1)|((get(K_NEW)!=0)&(get(K_KIND)!=0)&(get(K_KIND)!=3)):
         setv(K_VICTORY,get(K_CLOCK)+90)
         sfx(11)
     else:sfx(12)
-def ice_patch():
-    # Ice overlays existing gems without creating or removing any legal swap.
-    patch=divide(get(K_LEVEL),3)-1
-    y=1+mod(patch,5)
-    x=2+mod(patch,3)
-    stop=x+3
-    while x<stop:
-        if over(x,y)==0:setover(x,y,1)
-        x=x+1
-    setv(K_ICE_LEVEL,1)
-def level_check():
-    guard=0
-    while (guard<6)&(get(K_SCORE)-get(K_BASE)>=get(K_GOAL)):
-        setv(K_BASE,get(K_SCORE))
-        setv(K_LEVEL,get(K_LEVEL)+1)
-        retarget()
-        setv(K_LVF,50)
-        setv(K_ICE_LEVEL,0)
-        if mod(get(K_LEVEL),3)==0:ice_patch()
-        update_awards(1)
-        sfx(10)
-        guard=guard+1
+def classic_layout(layout,mirror):
+    addr=CLASSIC_ART+STAGE_COUNT*4+layout*64
+    i=0
+    while i<64:
+        x=(i&7)^mirror
+        setover(x,i>>3,rb(addr+i))
+        i=i+1
+    if has_move()==0:stabilize()
+def start_classic_level():
+    reset_board_state()
+    setv(K_RNG,get(K_STAGE_SEED))
+    level=get(K_LEVEL)-1
+    stage=mod(level,STAGE_COUNT)
+    setv(K_STAGE,stage)
+    fill_board()
+    lap=divide(level,STAGE_COUNT)
+    tier=lap
+    if tier>5:tier=5
+    setup=CLASSIC_ART+stage*4
+    goal=rh(setup)
+    limit=rb(setup+2)-tier
+    layout=mod(lap,3)
+    mirror=(lap&1)*7
+    if stage==STAGE_SCORE:goal=goal+tier*80
+    if stage==STAGE_COLOR:
+        setv(K_STAGE_COLOR,1+mod(lap*3,7))
+        goal=goal+tier*2
+    if stage==STAGE_ICE:
+        classic_layout(layout,mirror)
+        goal=count_ice()
+    if stage==STAGE_FORGE:
+        x=(2+layout)^mirror
+        setcell(x,4,10+cell(x,4))
+        if tier>=3:goal=3
+    if stage==STAGE_GOLD:
+        classic_layout(3+layout,mirror)
+        if tier>=2:goal=3
+    if stage==STAGE_DASH:
+        limit=rb(setup+2)-tier*5
+        goal=goal+divide(tier,2)
+        setv(K_TIME,limit)
+    else:setv(K_MOVES,limit)
+    setv(K_GOAL,goal)
+    setv(K_STAGE_LIMIT,limit)
+    setv(K_HINT_VALID,find_hint())
+    setv(K_MODE,6)
+def classic_progress():
+    if get(K_STAGE)==STAGE_ICE:return get(K_GOAL)-count_ice()
+    return get(K_PROG)
+def advance_classic():
+    consider_best()
+    setv(K_BASE,get(K_SCORE))
+    setv(K_STAGE_CHAIN,get(K_BEST_CHAIN))
+    setv(K_STAGE_SEED,get(K_RNG))
+    setv(K_LEVEL,get(K_LEVEL)+1)
+    start_classic_level()
+    update_awards(1)
+    sfx(10)
 def settle():
     if get(K_MODE)!=3:return 0
     if get(K_KIND)==3:
         if quest_met():
             end_game(1)
             return 0
+    if get(K_KIND)==0:
+        if classic_progress()>=get(K_GOAL):
+            advance_classic()
+            return 0
     if timed():
         if get(K_TIME)==0:
             end_game(3)
             return 0
-    if get(K_KIND)==3:
-        if get(K_MOVES)==0:
-            end_game(2)
-            return 0
-    if get(K_KIND)==0:level_check()
+    if get(K_MOVES)==0:
+        end_game(2)
+        return 0
     if has_move()==0:
         if get(K_SHUF)<2:
             setv(K_SHUF,get(K_SHUF)+1)
@@ -1581,6 +1655,7 @@ def anim_done():
         else:setv(K_PHASE,1)
     elif a==5:
         shuffle_colors()
+        if get(K_KIND)==0:stabilize()
         setv(K_BSTEP,1)
         setv(K_PMOVE,0)
         setv(K_CASC,0)
@@ -1703,7 +1778,6 @@ def steer(keys):
 def hud_tick():
     if get(K_POP)>0:setv(K_POP,get(K_POP)-1)
     if get(K_SHAKE)>0:setv(K_SHAKE,get(K_SHAKE)-1)
-    if get(K_LVF)>0:setv(K_LVF,get(K_LVF)-1)
     if get(K_NOMV)>0:setv(K_NOMV,get(K_NOMV)-1)
     setv(K_TICK,get(K_TICK)+1)
     if (get(K_ANIM)==0)&(get(K_PHASE)==0):
@@ -1853,8 +1927,10 @@ def leave_run():
         setv(K_QUEST_MENU,get(K_QID))
         setv(K_MODE,2)
     else:setv(K_MODE,0)
-def update_quest_intro(hit):
-    if hit&2:leave_run()
+def update_intro(hit):
+    if hit&2:
+        if get(K_NAME_PENDING):open_initials(0)
+        else:leave_run()
     elif (hit&1)|(hit&8):
         sfx(2)
         setv(K_MODE,3)
@@ -1907,7 +1983,7 @@ def update_initials(hit):
             setv(K_LAST_NAME,name)
             save_sram()
         setv(K_NAME_PENDING,0)
-        if dest==3:start_run(get(K_KIND),get(K_QID))
+        if dest==3:retry_run()
         else:setv(K_MODE,dest)
         return 1
     pos=get(K_NAME_POS)
@@ -1933,7 +2009,7 @@ def update_over(hit):
         else:leave_run()
     elif (hit&1)|(hit&8):
         if pending:open_initials(3)
-        else:start_run(get(K_KIND),get(K_QID))
+        else:retry_run()
     elif hit&512:
         if pending:open_initials(5)
     if hit&4:toggle_music()
@@ -1959,7 +2035,7 @@ def read_input(frame):
         if mode==3:input_play(keys,hit,changed)
         elif mode==4:update_pause(hit)
         elif mode==5:update_over(hit)
-        elif mode==6:update_quest_intro(hit)
+        elif mode==6:update_intro(hit)
         elif mode==7:update_settings(hit)
         elif mode==8:update_award_screen(hit)
         elif mode==9:update_initials(hit)
@@ -1967,24 +2043,13 @@ def read_input(frame):
         elif mode==1:update_help(hit)
         else:update_title(hit)
     return direction_changed
-def start_run(kind,q):
-    setv(K_MODE,3)
-    setv(K_KIND,kind)
-    setv(K_QID,q)
-    setv(K_SCORE,0)
-    setv(K_PREV_BEST,best_score(kind))
-    setv(K_NAME_PENDING,0)
-    setv(K_AWARD_UNTIL,0)
+def reset_board_state():
     setv(K_RUN_MEDAL,0)
     setv(K_TURNS,0)
     setv(K_FROST_HP,0)
     setv(K_FROST_TURNS,0)
     setv(K_FROST_TOUCH,0)
-    setv(K_BEST_CHAIN,0)
     setv(K_VICTORY,0)
-    setv(K_ICE_LEVEL,0)
-    setv(K_LEVEL,1)
-    setv(K_BASE,0)
     setv(K_CHAIN,1)
     setv(K_MULT,1)
     setv(K_MOVES,-1)
@@ -1993,6 +2058,7 @@ def start_run(kind,q):
     setv(K_REASON,0)
     setv(K_PHASE,0)
     setv(K_ANIM,0)
+    setv(K_ANIMT,0)
     setv(K_SEL,0)
     setv(K_CX,3)
     setv(K_CY,4)
@@ -2003,21 +2069,46 @@ def start_run(kind,q):
     setv(K_POP,0)
     hide_hint()
     setv(K_SHAKE,0)
-    setv(K_NEW,0)
     setv(K_IDLE,0)
-    setv(K_LVF,0)
     setv(K_NOMV,0)
     setv(K_PREF,0)
     setv(K_SUB,0)
     setv(K_REP,0)
     setv(K_RDIR,0)
+def retry_run():
+    kind=get(K_KIND)
+    if kind==0:
+        setv(K_SCORE,get(K_BASE))
+        setv(K_BEST_CHAIN,get(K_STAGE_CHAIN))
+        setv(K_NEW,0)
+        setv(K_PREV_BEST,best_score(kind))
+        setv(K_AWARD_UNTIL,0)
+        start_classic_level()
+    else:start_run(kind,get(K_QID))
+def start_run(kind,q):
+    setv(K_KIND,kind)
+    setv(K_QID,q)
+    setv(K_SCORE,0)
+    setv(K_PREV_BEST,best_score(kind))
+    setv(K_NAME_PENDING,0)
+    setv(K_AWARD_UNTIL,0)
+    setv(K_BEST_CHAIN,0)
+    setv(K_LEVEL,1)
+    setv(K_BASE,0)
+    setv(K_NEW,0)
     setv(K_GOAL,900)
     if kind==3:setv(K_RNG,262143)
     else:
         seed=get(K_RNG)^(get(K_CLOCK)*1103515245)^(kind*1013904223)
         setv(K_RNG,seed&2147483647)
+    if kind==0:
+        setv(K_STAGE_SEED,get(K_RNG))
+        setv(K_STAGE_CHAIN,0)
+        start_classic_level()
+        return 1
+    reset_board_state()
+    setv(K_MODE,3)
     fill_board()
-    if kind==0:retarget()
     if kind==1:
         setv(K_TIME,60)
         setv(K_MULT,1)
@@ -2377,26 +2468,63 @@ def draw_score_pop():
     glyph(x+2,y+2,43,UI_GOLD,1)
     number(x+9,y+2,value,5)
     return 1
+def classic_objective():
+    stage=get(K_STAGE)
+    if stage==STAGE_COLOR:return L_STAGE_COLOR+get(K_STAGE_COLOR)-1
+    if stage==STAGE_ICE:return L_ICE
+    if stage==STAGE_FORGE:return L_SPECIALS
+    if stage==STAGE_GOLD:return L_GOLD
+    if stage==STAGE_DASH:return L_CASCADES
+    return L_POINTS
+def classic_accent():
+    stage=get(K_STAGE)
+    if stage==STAGE_COLOR:return 9+get(K_STAGE_COLOR)*3
+    return rb(CLASSIC_ART+stage*4+3)
+def draw_classic_count(right,y,progress,goal,ink):
+    if progress>goal:progress=goal
+    slash=right-number_width(goal,1)-6
+    number_right(slash-1,y,progress,ink,1)
+    glyph(slash,y,47,UI_MUTED,1)
+    number(slash+6,y,goal,5)
+def draw_classic_hud(accent):
+    metric(166,76,234,L_LEVEL,get(K_LEVEL),accent)
+    if timed():
+        label(166,89,L_TIME,UI_MUTED,1)
+        left=get(K_TIME)
+        ink=5
+        if left<=10:ink=9
+        show_time(211,89,left,ink)
+    else:
+        moves=get(K_MOVES)
+        ink=5
+        if moves<=3:ink=9
+        metric(166,89,234,L_MOVES,moves,ink)
+    label(166,101,classic_objective(),UI_MUTED,1)
+    progress=classic_progress()
+    goal=get(K_GOAL)
+    draw_classic_count(234,110,progress,goal,accent)
+    bar(166,118,68,progress,goal,accent)
 def draw_hud():
     # The sidebar is baked into PLAYBG. Restore the edge after a shake.
     if shake_x():rect(160,0,1,160,UI_BRASS)
     kind=get(K_KIND)
-    title=L_CLASSIC
+    title=L_STAGE_NAME+get(K_STAGE)
+    accent=UI_GOLD
+    if kind==0:
+        accent=classic_accent()
+        rect(164,3,72,1,accent)
     if kind==1:title=L_BLITZ
     if kind==2:title=L_ZEN
     if kind==3:title=quest_name(get(K_QID))
     if kind==4:title=L_FRENZY
-    center_label(164,9,72,title,UI_GOLD,1)
+    center_label(164,9,72,title,accent,1)
     label(166,28,L_SCORE,UI_MUTED,1)
     number_right(234,38,get(K_SCORE),5,2)
     if kind!=3:
         label(166,63,L_BEST,UI_MUTED,1)
         number_right(234,63,best_score(kind),5,1)
-    if kind==0:
-        label(166,82,L_LEVEL,UI_MUTED,1)
-        number_right(234,82,get(K_LEVEL),UI_GOLD,1)
-        bar(166,95,68,get(K_SCORE)-get(K_BASE),get(K_GOAL),8)
-    if timed():
+    if kind==0:draw_classic_hud(accent)
+    elif timed():
         y=82
         total=60
         if kind==4:total=90
@@ -2433,12 +2561,7 @@ def draw_hud():
         center_label(164,148,72,L_B_CANCEL,5,1)
     elif show_hint():center_label(164,144,72,L_HINT_SWAP,8,1)
     else:center_label(164,144,72,L_HINT_KEY,UI_MUTED,1)
-    if get(K_LVF)>10:
-        panel(23,58,114,44)
-        label(45,65,L_LEVEL,UI_GOLD,1)
-        number_right(116,65,get(K_LEVEL),5,1)
-        if get(K_ICE_LEVEL):center_label(27,84,106,L_ICE_LEVEL,5,1)
-    elif get(K_NOMV)>0:
+    if get(K_NOMV)>0:
         panel(16,66,128,22)
         center_label(18,73,124,L_SHUFFLE,UI_GOLD,1)
     else:draw_score_pop()
@@ -2633,6 +2756,21 @@ def draw_quest_intro():
     if q==6:label(32,79,L_STARRULE,6,1)
     key_badge(32,104,65,L_GO,8)
     key_badge(104,104,66,L_BACK,UI_MUTED)
+def draw_classic_intro():
+    draw_play()
+    panel(20,26,200,108)
+    stage=get(K_STAGE)
+    accent=classic_accent()
+    label_fit(32,37,176,L_STAGE_NAME+stage,accent,2)
+    metric(32,56,207,L_LEVEL,get(K_LEVEL),5)
+    ui_rule(32,68,176)
+    label_fit(32,75,176,L_STAGE_RULE+stage,UI_MUTED,1)
+    metric(32,88,207,classic_objective(),get(K_GOAL),accent)
+    limit=L_MOVES
+    if timed():limit=L_SECONDS
+    metric(32,101,207,limit,get(K_STAGE_LIMIT),5)
+    key_badge(32,115,65,L_GO,8)
+    key_badge(104,115,66,L_MENU,UI_MUTED)
 def draw_pause():
     draw_play()
     panel(36,26,168,112)
@@ -2681,6 +2819,7 @@ def draw_over():
     if remain>0:victory_sparks(14,14,90-remain)
     panel(22,15,196,128)
     reason=get(K_REASON)
+    kind=get(K_KIND)
     title=L_FAILED
     ink=9
     if reason==1:
@@ -2691,7 +2830,7 @@ def draw_over():
         ink=UI_GOLD
     elif reason==4:title=L_ESCAPED
     elif reason==2:title=L_OUT
-    if (get(K_KIND)!=3)&(get(K_NEW)!=0):
+    if (kind!=0)&(kind!=3)&(get(K_NEW)!=0):
         title=L_PERSONAL_BEST
         ink=UI_GOLD
     center_label(29,24,182,title,ink,2)
@@ -2703,7 +2842,7 @@ def draw_over():
         sweep=29+divide((90-remain)*152,90)
         rect(sweep,15,24,1,UI_GOLD)
         rect(211-sweep,142,24,1,UI_GOLD)
-    if get(K_KIND)==3:
+    if kind==3:
         q=get(K_QID)
         if (q==0)|(q==7):metric(40,80,201,L_GOAL,get(K_GOAL),5)
         elif q==2:metric(40,80,201,L_ICE_LEFT,count_ice(),5)
@@ -2722,13 +2861,25 @@ def draw_over():
             center_label(143,98,54,L_MEDAL_BRONZE+rank-1,medal_color,1)
         best=quest_medal(q)
         if (best<3)|(rank<best):draw_medal_target(40,111,q,best)
+    elif kind==0:
+        label(40,80,L_STAGE_NAME+get(K_STAGE),UI_GOLD,1)
+        metric(140,80,201,L_LV,get(K_LEVEL),5)
+        label(40,93,classic_objective(),UI_MUTED,1)
+        draw_classic_count(201,93,classic_progress(),get(K_GOAL),9)
+        if get(K_NEW):
+            if get(K_NAME_PENDING):key_badge(34,108,76,L_INITIALS,8)
+            else:
+                label(40,110,L_NEWBEST,UI_GOLD,1)
+                draw_initials(96,110,get(K_NAMES+kind),5)
     else:
         metric(40,80,201,L_PREV_BEST,get(K_PREV_BEST),5)
         metric(40,93,201,L_BEST_CHAIN,get(K_BEST_CHAIN),5)
         if get(K_NEW):
             if get(K_NAME_PENDING):key_badge(34,108,76,L_INITIALS,8)
-            else:draw_initials(40,111,get(K_NAMES+get(K_KIND)),UI_GOLD)
-    key_badge(34,126,65,L_RETRY_WORD,8)
+            else:draw_initials(40,111,get(K_NAMES+kind),UI_GOLD)
+    retry=L_RETRY_WORD
+    if kind==0:retry=L_RETRY_LEVEL
+    key_badge(34,126,65,retry,8)
     key_badge(117,126,66,L_MENU,UI_MUTED)
 def draw_awards():
     dma(TITLEBG,FRAME,9600)
@@ -2779,7 +2930,9 @@ def draw():
     if mode==3:draw_play()
     elif mode==4:draw_pause()
     elif mode==5:draw_over()
-    elif mode==6:draw_quest_intro()
+    elif mode==6:
+        if get(K_KIND)==0:draw_classic_intro()
+        else:draw_quest_intro()
     elif mode==7:draw_settings()
     elif mode==8:draw_awards()
     elif mode==9:draw_name_entry()

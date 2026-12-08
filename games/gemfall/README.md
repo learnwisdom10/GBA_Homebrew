@@ -19,11 +19,24 @@ Open `Gemfall.gba` in a GBA emulator. SRAM keeps the best Classic, Blitz, Frenzy
 
 | Mode | What you do |
 | --- | --- |
-| Classic | Endless levels. The goal starts at 900 and climbs. Score carries over. A patch of ice appears every third level. |
+| Classic | Six rotating level goals with move or time limits. Clear the goal to advance and carry your score forward. |
 | Blitz | 60 seconds. The multiplier climbs on cascades and falls if you idle. |
 | Frenzy | 90 seconds. Cascades raise a wild multiplier, shake the board, and detonate extra gems. Big chains add a second. |
 | Zen | No clock and no move limit. |
 | Quests | Eight original trials plus Frost Core, Relic Run, and Frozen Ore. Clear three original quests to unlock Combo Lab. |
+
+### Classic levels
+
+| Level | Goal |
+| --- | --- |
+| Opening | Reach the point target. |
+| Color Rush | Clear gems of the displayed color. |
+| Ice Cavern | Clear every layer of ice. |
+| Forge | Create new Flames, Stars, or Novas. |
+| Gold Seam | Crack ore and clear the gold it releases. Yellow gems drop more often here. |
+| Cascade Dash | Make separate chains of two or more before time runs out. |
+
+The cycle repeats with tighter limits, changing colors and layouts, and higher targets. Only valid swaps spend moves. The full cascade from your last swap can still clear the level. If you run out of moves or time, press A on the results screen to retry the same opening board with the score you had when you reached it. Press B to return to the menu.
 
 ## Controls
 
