@@ -118,8 +118,10 @@ rom=bytearray(192);struct.pack_into('<I',rom,0,0xea00002e);rom[4:160]=logo
 rom[160:172]=b'ARTILLERYARC';rom[172:178]=b'RRLY00';rom[178]=0x96;rom[189]=(-sum(rom[160:189])-25)&255
 rom.extend(struct.pack('<4I',0xe59fd000,0xea000000+((base+entry-(0x80000c4+8))//4),0x03007e00,0))
 assert len(rom)==208
-rom.extend(code);assert len(rom)<65536
-rom.extend(bytes(65536-len(rom)))
+asset_offset=const['ART']-0x08000000
+rom.extend(code)
+assert len(rom)<=asset_offset
+rom.extend(bytes(asset_offset-len(rom)))
 rom.extend(assets())
 # Cartridge code and art use the ROM address space. A power-of-two image
 # larger than GBA work RAM also distinguishes this build from multiboot.

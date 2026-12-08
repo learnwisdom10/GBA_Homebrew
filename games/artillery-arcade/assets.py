@@ -2,7 +2,7 @@
 from PIL import Image,ImageDraw,ImageFont
 import math,random,struct
 palette=['080e21','111d37','223752','334969','465779','645773','845c70','a36c70','cc846e','efab79','ffd397','fff0bb','24394b','365062','45657a','547a82','2c4c4a','3e6956','64916a','90b476','bcd485','131d32','253245','39484d','52615b','719076','e8efdc','73e3cd','38acac','e99777','de605c','ffdc74']
-labels=['ARTILLERY ARCADE','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES MUSIC','A NEW RIDGE','YOU WIN','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','WEDGE ON IMPACT','THIRTEEN TURNING WARHEADS','THREE WAVES OF WEB STRANDS','TINY HIT BIG SCORE','BUILDS A WALL','BUILDS A V OF DIRT','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','BURSTS NEAR A TANK','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','TWELVE ROUNDS IN A STREAM','CLEARS A HUGE CRATER','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','STRIPS A WIDE AREA','CARVES A MOAT AROUND YOU','DIRT THAT BOUNCES','P2','P2 WINS','BORER','DRILLS ALONG ENTRY ANGLE','A PICK   B RANDOM DRAFT','MOVES','B SAME RIDGE','SHOT COMPLETE','HAND THE SP OVER','PRESS A TO AIM','BURIED','A DIGS OUT','STALE MARKS','AT POWER','RANGE','HIT THE STAKE','NICE HIT','TWO PLAYERS']
+labels=['ARTILLERY ARCADE','PLAY','HOW TO PLAY','LEFT RIGHT AIMS THE GUN','UP DOWN SETS THE POWER','L R PICKS A WEAPON','A FIRES THE SHELL','10 SHOTS  WIND MATTERS','A PICKS','L R  LEVEL','SCOUT','RANGER','ACE','RIGHT  SONG','SOUND','BEST','YOU','CPU','ANGLE','POWER','SHELL','QUAKE','SKIPPER','TRIDENT','BORER','EARTHWORK','HEATSEEKER','NAPALM','CPU AIMING','IN FLIGHT','POINTS','NEAR MISS','PAUSED','START RESUMES PLAY','SELECT TOGGLES MUSIC','A NEW RIDGE','YOU WIN','CPU WINS','DRAW GAME','WEAPON SHOP','ARROWS PICK A GUN','A ADDS THE GUN','A STARTS THE BATTLE','YOUR LOADOUT','OPEN','WIND','MUSIC ON','MUSIC OFF','SUNSET','NIGHT','SMALL CRATER','WIDE BLAST','BOUNCES ONCE','THREE CRATERS','DIGS THEN BLOWS','BUILDS A HILL','HOMES TOWARD FOE','BIG BURN CRATER','B MOVE  LR GUN  A FIRE','RND','PLAY AGAIN','PICK MODE','ONE PLAYER','B TWO PLAYERS','TARGET PRACTICE','ALL GUNS OPEN','HOTSEAT TURNS','NO LINK PLAY','START GOES BACK','P2 SHOP','SINGLE SHOT','BIG SHOT','3 SHOT','5 SHOT','JACKHAMMER','HEATSEEKER','TRACER','PILE DRIVER','DIRT MOVER','CRAZY IVAN','SPIDER','SNIPER','MAGIC WALL','DIRT SLINGER','ZAPPER','NAPALM','HAIL STORM','GROUND HOG','WORM','HOMING WORM','SKIPPER','CHAIN REACT','PINEAPPLE','FIRECRACKER','HOMING MISS','DIRTBALL','TOMMY GUN','MTN MOVER','SCATTER','CRUISER','SUPER STAR','EARTH MOVER','ISLAND','BOUNCY DIRT','SMALL CRATER','WIDE HEAVY BLAST','THREE SHELLS','FIVE SHELLS','JUMPS AND BLASTS','CURVES TOWARD FOE','FIVE AIM MARKS','BLASTS DOWNWARD','WEDGE ON IMPACT','THIRTEEN TURNING WARHEADS','THREE WAVES OF WEB STRANDS','STRAIGHT SHOT NO DROP','BUILDS A WALL','BUILDS A V OF DIRT','BEAM ON THE FOE','RING OF FIRE','HAIL AFTER IMPACT','FLIES THEN BURROWS','TUNNELS SIDEWAYS','TUNNEL SEEKS FOE','BOUNCES FOUR TIMES','EXTRA LINKED BLASTS','BURSTS NEAR A TANK','POPS INTO SPARKS','DIVES OVER THE FOE','BIG DIRT CLUMP','TWELVE ROUNDS IN A STREAM','CLEARS A HUGE CRATER','BREAKS INTO FIVE','ROLLS AND BLASTS','SPLITS IN TWO','STRIPS A WIDE AREA','CARVES A MOAT AROUND YOU','DIRT THAT BOUNCES','P2','P2 WINS','BORER','DRILLS ALONG ENTRY ANGLE','A PICK   B RANDOM DRAFT','MOVES','B SAME RIDGE','SHOT COMPLETE','HAND THE SP OVER','PRESS A TO AIM','BURIED','A DIGS OUT','STALE MARKS','AT POWER','RANGE','HIT THE STAKE','NICE HIT','TWO PLAYERS']
 # Behavior, crater radius, count, guidance, skips, material, color, peak points.
 guns=[
     (0, 10, 1, 0, 0, 0, 220, 40),  # SINGLE SHOT
@@ -21,7 +21,7 @@ guns=[
     (10, 8, 1, 0, 0, 1, 233, 0),  # DIRT SLINGER
     (11, 6, 1, 0, 0, 0, 234, 20),  # ZAPPER
     (12, 6, 6, 0, 0, 0, 235, 8),  # NAPALM
-    (13, 5, 5, 0, 0, 0, 236, 6),  # HAIL STORM
+    (13, 5, 5, 0, 0, 0, 236, 5),  # HAIL STORM
     (14, 10, 1, 0, 8, 0, 237, 28),  # GROUND HOG
     (15, 8, 1, 0, 10, 0, 238, 24),  # WORM
     (16, 8, 1, 2, 8, 0, 239, 20),  # HOMING WORM
@@ -68,7 +68,7 @@ voices = [
     ('CUT A WEDGE', 'cut', 'scrape', 'scrape'),
     ('TURNING FAN', 'star', 'wobble', 'roll'),
     ('WEB VOLLEYS', 'web', 'double', 'triple'),
-    ('DIRECT ONLY', 'mark', 'snap', 'clack'),
+    ('LINE OF SIGHT', 'mark', 'snap', 'clack'),
     ('RAISE COVER', 'block', 'clack', 'rise'),
     ('BURY A TANK', 'fan', 'scrape', 'double'),
     ('CLOSE ARC', 'bolt', 'buzz', 'snap'),
@@ -225,44 +225,188 @@ def weapon_frames(put):
                 draw.line((7,7,7+math.cos(angle)*length,7+math.sin(angle)*length),fill=color)
             draw.point((8,7),fill=31)
             put(base+196+t*225,im.tobytes())
+def weapon_icons(put):
+    """Draw the entire rack on a shared 21-pixel badge at native resolution."""
+    ink = 26
+    shadow = 25
+    warm = 31
+    soil = 27
+    cold = 28
+    pink = 253
+    icons = []
+
+    def bolt(d, color):
+        d.polygon(((11,4),(6,11),(10,11),(8,16),(15,9),(11,9)), fill=color)
+
+    def ball(d, x, y, r, color):
+        d.ellipse((x-r,y-r,x+r,y+r), fill=color)
+        d.point((x-1,y-1), fill=ink)
+
+    def shell(d, x, y, color):
+        d.polygon(((x-5,y+2),(x+1,y-4),(x+5,y-4),(x+5,y),(x-1,y+6)),
+                  fill=color)
+        d.line((x-4,y+1,x,y+5), fill=shadow)
+        d.line((x+1,y-3,x+4,y-3), fill=ink)
+
+    def land(d, color):
+        d.line(((4,14),(7,12),(11,14),(15,12),(17,14)), fill=color)
+        d.line((4,15,17,15), fill=shadow)
+
+    def tunnel(d, color, path):
+        d.line((4,7,17,7), fill=soil)
+        d.line(path, fill=color, width=2)
+        x, y = path[-1]
+        d.point((x,y), fill=ink)
+
+    def star(d, x, y, color):
+        d.polygon(((x,y-5),(x+2,y-1),(x+5,y-1),(x+3,y+1),(x+3,y+4),
+                   (x,y+2),(x-3,y+4),(x-3,y+1),(x-5,y-1),(x-2,y-1)),
+                  fill=color)
+        d.point((x,y-1), fill=ink)
+
+    def sight(d, x, y):
+        d.ellipse((x-4,y-4,x+4,y+4), outline=ink)
+        d.line((x-6,y,x-2,y), fill=ink)
+        d.line((x+2,y,x+6,y), fill=ink)
+        d.line((x,y-6,x,y-2), fill=ink)
+        d.line((x,y+2,x,y+6), fill=ink)
+
+    for w in range(len(guns)):
+        icon = Image.new('L', (21,21))
+        d = ImageDraw.Draw(icon)
+        d.rounded_rectangle((0,0,20,20), radius=3, fill=2, outline=3)
+        d.line((4,1,16,1), fill=4)
+        if w in (0,1):
+            shell(d, 10, 9, warm)
+            if w == 1:
+                d.line(((4,12),(5,15),(8,16)), fill=29)
+                d.line(((13,4),(16,5),(17,8)), fill=29)
+        elif w in (2,3):
+            centers = ((6,12),(10,7),(14,12)) if w == 2 else (
+                (5,12),(7,8),(10,5),(13,8),(15,12))
+            for x, y in centers:
+                ball(d, x, y, 1, warm)
+        elif w == 4:
+            d.rectangle((5,6,15,9), fill=warm)
+            d.rectangle((9,9,11,13), fill=ink)
+            d.line(((7,13),(10,16),(13,13)), fill=29)
+        elif w == 5:
+            d.line(((4,15),(6,12),(10,11),(14,7)), fill=shadow)
+            d.polygon(((11,6),(16,5),(15,10),(13,9)), fill=warm)
+        elif w == 6:
+            for y in (5,9,13):
+                d.line(((4,y+2),(8,y),(12,y),(16,y+2)), fill=soil)
+                d.point((16,y+2), fill=ink)
+        elif w == 7:
+            d.polygon(((7,5),(13,5),(13,9),(10,12),(7,9)), fill=warm)
+            d.line((5,14,15,14), fill=soil)
+            d.line((8,16,12,16), fill=shadow)
+        elif w == 8:
+            land(d, soil)
+            d.polygon(((4,8),(16,6),(12,13)), fill=ink)
+        elif w == 9:
+            d.arc((4,4,16,16), 225, 125, fill=29, width=2)
+            star(d, 11, 10, warm)
+            d.point((5,13), fill=ink)
+        elif w == 10:
+            d.line((4,8,16,12), fill=ink)
+            d.line((4,12,16,8), fill=ink)
+            d.line((10,4,10,16), fill=ink)
+            d.polygon(((10,5),(14,7),(15,12),(10,15),(5,12),(6,7)),
+                      outline=soil)
+            d.ellipse((7,7,13,13), outline=soil)
+        elif w == 11:
+            sight(d, 10, 10)
+            d.line((4,15,15,6), fill=warm)
+            d.point((10,10), fill=warm)
+        elif w == 12:
+            for y in (5,9,13):
+                d.rectangle((7,y,13,y+2), fill=soil)
+                d.point((10+(y&4),y), fill=ink)
+        elif w == 13:
+            d.line(((4,6),(10,15),(16,6)), fill=soil, width=2)
+            d.point(((7,6),(10,8),(13,6)), fill=ink)
+        elif w == 14:
+            bolt(d, warm)
+        elif w == 15:
+            d.polygon(((10,4),(11,8),(14,6),(13,10),(15,12),(13,16),
+                       (7,16),(5,12),(8,9),(8,12)), fill=29)
+            d.polygon(((10,10),(12,14),(10,16),(8,14)), fill=warm)
+        elif w == 16:
+            for x, y in ((7,6),(13,9),(8,13)):
+                d.line((x+2,y-2,x,y), fill=ink)
+                ball(d, x, y, 1, cold)
+        elif w == 17:
+            tunnel(d, warm, ((5,9),(8,13),(12,14),(16,10)))
+        elif w == 18:
+            tunnel(d, warm, ((4,12),(7,10),(10,13),(13,11),(16,12)))
+        elif w == 19:
+            tunnel(d, warm, ((5,10),(8,14),(13,14),(15,9)))
+            d.point(((14,5),(16,5)), fill=ink)
+        elif w == 20:
+            land(d, soil)
+            d.line(((4,6),(8,11),(13,6),(16,8)), fill=warm, width=2)
+            d.point((8,11), fill=ink)
+        elif w == 21:
+            d.ellipse((5,4,13,12), outline=29)
+            d.ellipse((8,7,16,15), outline=warm)
+            d.ellipse((4,11,10,17), outline=ink)
+        elif w == 22:
+            for x, y in ((4,7),(10,4),(16,7),(4,14),(16,14)):
+                d.point((x,y), fill=warm)
+            d.rounded_rectangle((7,7,13,15), radius=2, fill=soil)
+            d.line((8,9,12,9), fill=ink)
+            d.line((8,12,12,12), fill=shadow)
+        elif w == 23:
+            for x, y in ((5,12),(10,8),(15,11)):
+                d.line((x-2,y,x+2,y), fill=29)
+                d.line((x,y-2,x,y+2), fill=warm)
+        elif w == 24:
+            d.line(((4,6),(9,5),(13,7),(13,10)), fill=shadow)
+            d.polygon(((10,9),(16,9),(13,16)), fill=warm)
+            d.point((13,10), fill=ink)
+        elif w == 25:
+            d.polygon(((4,15),(6,10),(9,7),(12,7),(16,15)), fill=soil)
+            d.line((4,16,16,16), fill=ink)
+            d.point(((8,11),(12,10),(13,13)), fill=shadow)
+        elif w == 26:
+            for x, y in ((4,14),(6,11),(10,10),(12,7),(15,6)):
+                d.line((x,y,x+2,y), fill=warm)
+            d.point(((6,14),(12,10),(17,6)), fill=ink)
+        elif w == 27:
+            d.line(((4,15),(9,6),(12,10),(16,15)), fill=soil, width=2)
+            d.line((6,13,15,8), fill=warm, width=2)
+        elif w == 28:
+            for x, y in ((4,10),(7,7),(10,5),(13,7),(16,10)):
+                d.line((10,15,x,y), fill=warm)
+                d.point((x,y), fill=ink)
+        elif w == 29:
+            land(d, soil)
+            d.ellipse((7,8,15,11), fill=warm)
+            d.line((4,9,7,9), fill=ink)
+        elif w == 30:
+            star(d, 8, 11, warm)
+            star(d, 14, 8, soil)
+        elif w == 31:
+            d.line(((4,9),(7,9),(8,13),(13,13),(15,9),(17,9)), fill=soil, width=2)
+            d.line((5,6,15,6), fill=ink, width=2)
+            d.point(((8,8),(12,9)), fill=warm)
+        elif w == 32:
+            d.ellipse((3,8,17,16), outline=cold)
+            d.ellipse((6,10,14,14), fill=soil)
+            d.polygon(((7,11),(10,5),(13,11)), fill=warm)
+        elif w == 33:
+            land(d, pink)
+            d.line(((4,6),(9,12),(14,5)), fill=pink, width=2)
+            d.line(((11,6),(14,5),(14,8)), fill=ink)
+            d.point((9,11), fill=ink)
+        elif w == 34:
+            tunnel(d, warm, ((5,9),(9,11),(15,15)))
+            d.polygon(((12,11),(16,14),(16,16),(13,16)), fill=ink)
+        icons.append(icon.tobytes())
+    put(0x30000, b''.join(icons))
+
 def extra_art(put, patterns):
-    # Original GBA art for the five guns that had no icon, both tanks, and the title.
-    # Lives at 0xA0000, after the PCM cues and before the projectile frames.
-    def icon_super():
-        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
-        d.polygon([(10,1),(13,7),(20,8),(14,13),(16,20),(10,15),(4,20),(7,13),(1,8),(8,7)], fill=31)
-        d.polygon([(10,5),(12,8),(15,9),(12,11),(13,15),(10,13),(7,15),(8,11),(5,9),(8,8)], fill=11)
-        return im
-    def icon_earth():
-        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
-        d.polygon([(1,16),(5,9),(10,13),(15,7),(20,16)], fill=19)
-        d.polygon([(2,16),(6,11),(10,14),(14,10),(19,16)], fill=22)
-        d.rectangle((1,16,19,19), fill=18)
-        d.point((6,12), fill=20)
-        d.point((15,11), fill=20)
-        return im
-    def icon_island():
-        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
-        d.ellipse((2,6,18,18), fill=28)
-        d.ellipse((5,8,15,16), fill=19)
-        d.polygon([(8,8),(10,3),(12,8)], fill=18)
-        d.rectangle((9,8,11,12), fill=17)
-        return im
-    def icon_bouncy():
-        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
-        for x,y,c in ((4,5,29),(11,4,31),(16,8,30),(6,12,11),(13,13,29),(8,17,30),(16,16,11)):
-            d.ellipse((x,y,x+4,y+4), fill=c)
-        return im
-    def icon_borer():
-        im=Image.new('L',(21,21)); d=ImageDraw.Draw(im)
-        d.polygon([(2,10),(14,6),(14,14)], fill=25)
-        d.polygon([(8,8),(18,10),(8,12)], fill=26)
-        d.rectangle((4,9,10,11), fill=28)
-        d.point((16,10), fill=31)
-        return im
-    blob=b''.join(im.tobytes() for im in (icon_super(),icon_earth(),icon_island(),icon_bouncy(),icon_borer()))
-    if len(blob)!=5*441:raise SystemExit('extra icons')
-    put(0xA0000, blob)
     def tank_sprite(body, glass):
         im=Image.new('L',(28,16)); d=ImageDraw.Draw(im)
         d.rectangle((1,12,26,15), fill=21)
@@ -277,7 +421,7 @@ def extra_art(put, patterns):
         return im.tobytes()
     tanks=tank_sprite(27,11)+tank_sprite(29,31)
     if len(tanks)!=2*28*16:raise SystemExit('tanks')
-    put(0xA0000+5*441, tanks)
+    put(0xA0000, tanks)
     wm=Image.new('L',(160,40))
     d=ImageDraw.Draw(wm)
     d.polygon([(0,32),(16,20),(34,28),(52,14),(74,26),(96,16),(118,27),(138,18),(159,26),(159,39),(0,39)], fill=18)
@@ -300,7 +444,7 @@ def extra_art(put, patterns):
     for x, y in pixels:
         d.rectangle((x, y, x + scale - 1, y + scale - 1), fill=31)
         d.point((x, y), fill=11)
-    put(0xA0000+5*441+2*28*16, wm.tobytes())
+    put(0xA0000+2*28*16, wm.tobytes())
 def assets():
     b=bytearray()
     def put(offset,data):
@@ -355,14 +499,6 @@ def assets():
     from pathlib import Path
     from zipfile import ZipFile
     with ZipFile(Path(__file__).with_name('standard-assets.zip')) as archive:
-        art=archive.read('icons')
-        original=list(struct.unpack('<224H',archive.read('icon-palette')))
-        def rgb555(v):return (v&31,(v>>5)&31,(v>>10)&31)
-        mapping=list(range(256))
-        for i in range(220,223):
-            rgb=rgb555(original[i-32])
-            mapping[i]=32+min(range(188),key=lambda j:sum((a-b)**2 for a,b in zip(rgb,rgb555(original[j]))))
-        put(0x30000,art.translate(bytes(mapping)))
         put(0x2f000,b[:64]+archive.read('icon-palette'))
         samples=[archive.read('pcm/%02d'%i) for i in range(18)]
     colors='64c8fa fa00dc 55b9ff 92dfff ff3399 ff7628 b8b8b8 ef36d6 b8a573 7864ff e0d9ef e5edfa 966432 fac800 00e650 ff581c 64ffff 805cdb 9764ff b496ff 4fafff fc5d42 99d848 f02020 60c8ff fadcb4 b4c8ff dbaa66 ff0064 f0f0f0 ffe932 5be280 8eae59 ff74c8 bd9674'.split()
@@ -404,6 +540,7 @@ def assets():
             put(cursor,pcm+bytes(2048))
             cursor=(cursor+len(pcm)+2051)&~3
     assert cursor<=0xa0000
+    weapon_icons(put)
     weapon_frames(put)
     extra_art(put, patterns)
     return bytes(b)

@@ -208,6 +208,115 @@ static void practice(void) {
     }
     puts("All 35 weapons selected and fired through Target Practice.");
 }
+static void write_state(unsigned slot, int32_t value) {
+    core->busWrite32(core, 33632000 + 4 * slot, (uint32_t)value);
+}
+static void flat_field(void) {
+    for (unsigned i=0; i<38400; i+=4)
+        core->busWrite32(core, 33592832+i, i<114*240 ? 0x01010101 : 0x16161616);
+    write_state(56, 40);
+    write_state(57, 200);
+    write_state(68, 114);
+    write_state(69, 114);
+    write_state(80, 0);
+    write_state(81, 0);
+}
+static void practice_setup(int gun, int angle, int wind) {
+    choose_mode(3); until(AIM);
+    flat_field();
+    write_state(5, angle);
+    write_state(6, 80);
+    write_state(7, gun);
+    write_state(32, wind);
+}
+static void launch_player(void) {
+    advance(1, A); until(FLIGHT);
+    advance(1, 0);
+}
+static void sniper_test(void) {
+    practice_setup(11, 0, 22);
+    launch_player();
+    int32_t y=state(257), vx=state(258);
+    unsigned end=frame+90;
+    while (state(0)==FLIGHT && frame<end) {
+        assert(state(257)==y && state(258)==vx && state(259)==0);
+        advance(1, 0);
+    }
+    until(RESULT);
+    assert(state(22)==75 && state(57)==208);
+    quit_match();
+
+    practice_setup(11, 0, -22);
+    for (unsigned y=90; y<114; ++y)
+        core->busWrite8(core, 33592832+y*240+110, 253);
+    launch_player();
+    until(RESULT);
+    assert(state(22)==0 && state(926)==110 && state(57)==200);
+    quit_match();
+    puts("Sniper kept a straight path in high wind and stopped at a one-pixel ricochet wall.");
+}
+static int32_t wind_sample(int wind) {
+    practice_setup(0, 45, wind);
+    launch_player();
+    unsigned end=frame+80;
+    while (state(260)<32 && frame<end) advance(1, 0);
+    assert(state(0)==FLIGHT && state(260)==32);
+    int32_t x=state(256);
+    quit_match();
+    return x;
+}
+static void wind_test(void) {
+    int32_t left=wind_sample(-22), calm=wind_sample(0), right=wind_sample(22);
+    assert(calm-left==right-calm && right-left>=40*256);
+    puts("Equal left and right winds produced opposite drift in regular shells.");
+}
+static void cpu_setup(int first, int second, int wind) {
+    choose_mode(0); until(LEVEL);
+    press(A); until(SHOP);
+    press(B); press(A); until(AIM);
+    flat_field();
+    for (int i=0; i<10; ++i) write_state(562+i,-1);
+    write_state(562, first);
+    write_state(569, second);
+    write_state(27, 7);
+    write_state(32, wind);
+}
+static void cpu_shoot(int gun) {
+    write_state(1, 1);
+    write_state(18, 40);
+    write_state(0, CPU);
+    unsigned start=frame;
+    until(FLIGHT);
+    assert(frame-start<160 && state(54)==gun);
+    until(RESULT);
+}
+static void cpu_tactics(void) {
+    cpu_setup(11, 1, 22);
+    cpu_shoot(11);
+    assert(state(22)==75);
+    until(AIM);
+    assert(state(32)==17 || state(32)==18 || state(32)==19 || state(32)==20);
+    quit_match();
+
+    cpu_setup(11, 1, -12);
+    for (unsigned y=78; y<114; ++y)
+        for (unsigned x=110; x<126; ++x)
+            core->busWrite8(core, 33592832+y*240+x, 22);
+    cpu_shoot(1);
+    assert(state(22)>=35);
+    quit_match();
+
+    cpu_setup(6, 25, -8);
+    cpu_shoot(25);
+    assert(state(80));
+    quit_match();
+
+    cpu_setup(16, -1, 0);
+    cpu_shoot(16);
+    assert(state(22)>=30 && state(22)<=100);
+    quit_match();
+    puts("CPU chose clear Sniper, a lob over cover, targeted burial and scoring Hail Storm.");
+}
 int main(int argc, char **argv) {
     if (argc!=2) return EXIT_FAILURE;
     core=mCoreFind(argv[1]);
@@ -222,6 +331,7 @@ int main(int argc, char **argv) {
     advance(120,0); assert(state(0)==TITLE && state(30)>0);
     solo(); shared(); range_test();
     early_exits(); practice_audio_and_exit(); practice();
+    quit_match(); sniper_test(); wind_test(); cpu_tactics();
     core->deinit(core);
     printf("Passed in %u emulator frames.\n",frame);
     return EXIT_SUCCESS;

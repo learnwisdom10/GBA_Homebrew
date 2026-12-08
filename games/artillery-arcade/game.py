@@ -3,7 +3,7 @@
 # Features: Weapon Shop, Wind, Heatseeker, Napalm, score popups, screen flash,
 # aim ghost, particle variety, SRAM high scores, two music tracks, difficulty levels.
 IO=67108864
-ART=134283264
+ART=0x08014000
 FRAME=33554432
 LAND=33592832
 S=33632000
@@ -60,7 +60,7 @@ L_P2WINS=139
 NW=35
 SHOT_COUNT=24
 MUZZLE_REACH=18
-EXART=134938624
+TANK_ART=0xA0000
 L_HANDOFF=146
 L_PRESSA=147
 L_BURIED=148
@@ -97,6 +97,22 @@ TRACE_ANGLE=933
 TRACE_POWER=934
 TRACE_LABEL_X=936
 TRACE_LABEL_Y=941
+CPU_SLOT=946
+CPU_CANDIDATE=947
+CPU_RAY=948
+CPU_TOTAL=949
+CPU_TRIAL_A=950
+CPU_TRIAL_P=951
+CPU_WEAPON_BEST=952
+CPU_WEAPON_A=953
+CPU_WEAPON_P=954
+CPU_REFINE_A=955
+CPU_REFINE_P=956
+CPU_BEST=957
+CPU_COVER=958
+CPU_BEARING=959
+CPU_LAST_A=960
+CPU_LAST_P=961
 ROLE_BASE=200
 L_OFF=240
 L_SHORT=241
@@ -279,7 +295,6 @@ def terrain():
 def icon(x,y,id):
     if (id<0)|(id>=NW):return 0
     base=ART+196608+id*441
-    if id>=30:base=EXART+(id-30)*441
     j=0
     while j<21:
         i=0
@@ -347,7 +362,7 @@ def blit(addr,w,h,x,y,flip):
 def tank(who,angle):
     x=tx(who)
     y=get(68+who)-9
-    blit(EXART+2205+who*448,28,16,x-14,y-6,who)
+    blit(ART+TANK_ART+who*448,28,16,x-14,y-6,who)
     tip_x=((x<<8)+barrel_dx(who,angle))>>8
     tip_y=((y<<8)-barrel_rise(angle))>>8
     # The second stroke shades the edge of the same barrel.
@@ -544,7 +559,6 @@ def newgame():
     setv(92,0)
     setv(102,0)
     setv(110,0)
-    setv(111,0)
     setv(129,0)
     setv(MOVES,4)
     setv(MOVES+1,4)
@@ -577,7 +591,35 @@ def launch(who,a,p):
     setv(14,-((sine(a)*p)>>3))
     setv(15,0)
     setv(16,0)
+def sniper_step(who):
+    # Sweep a straight segment a pixel at a time, including thin dirt walls.
+    oldx=get(11)
+    oldy=get(12)
+    vx=get(13)
+    vy=get(14)
+    target=tx(1-who)
+    height=get(69-who)-4
+    k=1
+    if get(15)==1:k=0
+    # At maximum power, each of the 16 substeps advances less than one pixel.
+    while k<=16:
+        x=oldx+((vx*k)>>4)
+        y=oldy+((vy*k)>>4)
+        ix=x>>8
+        iy=y>>8
+        setv(11,x)
+        setv(12,y)
+        if (ix<0)|(ix>=240)|(iy>=160)|(iy<0):return 2
+        if ground(ix,iy):return 1
+        if (absolute(ix-target)<8)&(absolute(iy-height)<6):
+            setv(16,1)
+            return 1
+        k=k+1
+    return 0
 def advance(who,weapon):
+    if weapon==11:
+        setv(15,get(15)+1)
+        return sniper_step(who)
     # Simulation scratch is private to a launch/preview. Only step_shot edits land.
     vx=get(13)
     vy=get(14)
@@ -602,10 +644,11 @@ def advance(who,weapon):
         setv(12,158<<8)
         return 1
     pellet=(weapon==16)&(get(73)!=0)
-    if pellet==0:
+    build=(beh==9)|(beh==10)|(beh==22)|(beh==28)
+    if (pellet==0)&(build==0):
         if (absolute(dx)<8)&(absolute(dy)<6):return 1
         if (age>6)&(absolute(ix-tx(who))<8)&(absolute(iy-get(68+who)+4)<6):return 1
-    elif age>100:return 2
+    elif pellet&(age>100):return 2
     if (beh==25)&(phase>0):
         setv(12,(floorat(ix)-2)<<8)
         setv(16,phase+1)
@@ -624,13 +667,16 @@ def advance(who,weapon):
             setv(16,get(16)+1)
             if (beh==29)&(phase>=32):return 1
             return 0
-    setv(13,vx+(get(32)>>2))
+    wind=get(32)
+    drift=(absolute(wind)+1)>>1
+    if wind<0:drift=-drift
+    setv(13,vx+drift)
     setv(14,vy+34)
     if (weapon==10)&get(73):
-        setv(13,vx+(vx>>6))
+        setv(13,vx+(vx>>6)+drift)
         setv(14,vy+(vy>>6))
     if (beh==3)&(dx*dx+dy*dy<38*38):
-        setv(13,vx+clamp(dx*32-vx,-120,120))
+        setv(13,vx+drift+clamp(dx*32-vx,-120,120))
         setv(14,vy+clamp(dy*32-vy,-120,120))
     if beh==21:
         if (dy>0)&(dy<105)&((absolute(dx)<3)|((enemy-(oldx>>8))*dx<=0)):
@@ -789,22 +835,24 @@ def draw_floaters():
             px(ax+1,ay-1,27)
             px(ax,ay,27)
         i=i+1
+def hit_value(dx,dy,w,r):
+    dx=absolute(dx)
+    dy=absolute(dy)
+    peak=wbyte(w,7)
+    if (dx<10)&(dy<8):return peak
+    if w==11:return 0
+    reach=r+6
+    d2=dx*dx+dy*dy
+    if (d2<reach*reach)&(d2<1024):
+        return peak-divide(peak*rb(ART+48000+d2),reach)
+    return 0
 def addpts(x,y,w,r):
     peak=wbyte(w,7)
     if peak==0:return 0
     side=0
     total=0
     while side<2:
-        dx=absolute(x-tx(side))
-        dy=absolute(y-(get(68+side)-6))
-        pts=0
-        if (dx<10)&(dy<8):pts=peak
-        elif w!=11:
-            reach=r+6
-            d2=dx*dx+dy*dy
-            if (d2<reach*reach)&(d2<1024):
-                dist=rb(ART+48000+d2)
-                pts=peak-divide(peak*dist,reach)
+        pts=hit_value(x-tx(side),y-(get(68+side)-6),w,r)
         if pts>0:
             if side==get(1):pts=-pts
             total=total+pts
@@ -948,7 +996,7 @@ def effect_tick():
     elif w==7:
         impact(x,y+rb(ART+47460+k)-4,rb(ART+47468+k),0)
     elif w==16:
-        spawn(x<<8,(y-2)<<8,(rand()&767)-384,-180-(rand()&383),0,1)
+        spawn(x<<8,(y-2)<<8,(rand()&511)-256,-180-(rand()&255),0,1)
         delay=5
     elif w==21:
         impact(x+((rand()&31)-16),y+((rand()&15)-8),8,0)
@@ -1042,6 +1090,15 @@ def ivan_steer(b):
     speed=clamp(speed,140,1100)
     setv(b+2,(speed*sine(90-a))>>7)
     setv(b+3,(speed*sine(a))>>7)
+def proximity(w,dx,dy):
+    if (w==9)|(w==10)|(w==22):
+        if (w==10)&((dy<0)|(dx*get(13)<0)):return 0
+        return dx*dx+dy*dy<34*34
+    if (w==14)|(w==30):return dx*dx+dy*dy<28*28
+    return 0
+def napalm_lands(x,y):
+    if get(14)<=0:return 0
+    return ground(x,y+4)
 def step_shot(i):
     b=sbase(i)
     if (get(54)==9)&(get(b+7)>0):ivan_steer(b)
@@ -1096,19 +1153,21 @@ def step_shot(i):
             blast(x-hx,y-hy,2,0)
             setv(75,1)
     if (w==6)&(get(b+7)==0)&((get(b+4)&3)==0):record_trace(i,x,y)
-    if (w==16)&get(b+7)&((get(616)&31)==0):
-        if (absolute(dx)<8)&(absolute(dy)<6):setv(618,get(618)+1)
-        if (absolute(x-tx(get(1)))<8)&(absolute(y-get(68+get(1))+4)<6):setv(619,get(619)+1)
+    if (w==16)&get(b+7)&(r!=2):
+        if addpts(x,y,16,wbyte(16,1)):
+            setv(b+5,0)
+            spawn_particles(x,y,2,wbyte(16,6))
+            return 0
     if (w==20)&(before!=get(16)):
         contact(x,y,0)
         hitsfx(w)
     if (w==30)&(get(b+7)==1)&((get(b+4)&7)==0):
         spawn(x<<8,y<<8,dx*20,dy*20,0,2)
-    if (w==15)&(get(b+7)==0)&(get(14)>0)&ground(x,y+4):
-        return 1
-    if get(b+7)==0:
-        spider=(w==10)&(dy>=0)&(dx*get(13)>=0)
-        if ((w==9)|spider|(w==22))&(dx*dx+dy*dy<34*34)&(r!=2):
+    if (w==15)&(get(b+7)==0)&(r!=2):
+        if napalm_lands(x,y):return 1
+    if (get(b+7)==0)&(r!=2):
+        burst=proximity(w,dx,dy)
+        if burst&((w==9)|(w==10)|(w==22)):
             setv(b+5,0)
             if w==22:
                 impact(x,y,9,0)
@@ -1123,7 +1182,7 @@ def step_shot(i):
                 hitsfx(10)
             else:ivan_split(x,y,get(13),get(14))
             return 0
-        if (w==14)&(dx*dx+dy*dy<28*28):
+        if (w==14)&burst:
             setv(77,x)
             setv(78,y)
             setv(79,12)
@@ -1131,7 +1190,7 @@ def step_shot(i):
             impact(x+dx,y+dy,0,0)
             addpts(x+dx,y+dy,14,1)
             return 0
-        if (w==30)&(dx*dx+dy*dy<28*28):
+        if (w==30)&burst:
             setv(b+5,0)
             contact(x,y,0)
             hitsfx(w)
@@ -1221,43 +1280,6 @@ def hand_has(side,w):
         if get(HAND+10*side+i)==w:return i
         i=i+1
     return -1
-def cpu_choose():
-    error=absolute(get(110))
-    bracket=get(111)!=0
-    middle=(tx(0)+tx(1))>>1
-    cover=floorat(middle)+10<get(69)
-    best=-999
-    slot=0
-    i=0
-    while i<10:
-        w=get(HAND+10+i)
-        if w>=0:
-            # Rank whole volleys. A pellet's individual score understates a spread.
-            value=18+(wbyte(w,1)>>1)+(rand()&15)
-            if w==11:
-                value=12
-                if bracket&(error<14):value=65
-            elif w==6:
-                value=6
-                if bracket&(error>24)&(get(2)<9):value=56
-            elif (w==5)|(w==14)|(w==24):
-                if (bracket==0)|(error>15):value=value+19
-            elif ((w>=17)&(w<=19))|(w==34):
-                if cover:value=value+22
-            elif (w==2)|(w==3)|(w==21)|(w==26)|(w==28):
-                if error>=14:value=value+16
-            elif wbyte(w,7)==0:
-                value=8+(rand()&15)
-                if (w==12)|(w==13)|(w==25)|(w==33):
-                    if bracket&(error<17)&(get(80)==0):value=48
-                elif (w==8)|(w==31):
-                    if cover:value=37
-            elif bracket&(error<14):value=value+(wbyte(w,7)>>2)
-            if value>best:
-                best=value
-                slot=i
-        i=i+1
-    return slot
 def range_next():
     if get(87)==0:
         setv(87,1)
@@ -1345,6 +1367,7 @@ def kill_shot(i,out):
     else:
         if (w==22)&(child!=0):r=4
         if (w==30)&(child==2):r=2
+        if (w==11)&(get(b+6)==0):r=0
         impact(x,y,r,wbyte(w,5))
         if (w==11)&(get(22)!=0):
             victim=1-get(1)
@@ -1387,7 +1410,6 @@ def endvolley():
         error=get(OFFSET)
         if get(CLOSEST)==2147483647:error=get(EXIT_X)-tx(0)
         setv(110,error)
-        setv(111,get(8))
 def fly():
     if get(94)>0:
         setv(94,get(94)-1)
@@ -1408,80 +1430,308 @@ def fly():
             r=step_shot(i)
             if r:kill_shot(i,r)
         i=i+1
-    if get(54)==16:
-        foe=(get(618)+1)>>1
-        own=(get(619)+1)>>1
-        if foe:spawn_floater(tx(1-get(1)),get(69-get(1))-22,foe)
-        if own:spawn_floater(tx(get(1)),get(68+get(1))-22,-own)
-        pts=foe-own
-        setv(22,get(22)+pts)
-        setv(3+get(1),get(3+get(1))+pts)
-        setv(618,0)
-        setv(619,0)
     if (shots_left()==0)&(get(64)==0)&(get(79)==0):endvolley()
-def cpuplan():
-    slot=cpu_choose()
-    setv(109,slot)
-    w=get(HAND+10+slot)
-    if w<0:w=0
-    setv(10,w)
-    setv(54,w)
-    level=get(27)
-    if (get(MOVES+1)>0)&(get(81)==0)&(get(111)!=0):
-        # Change firing position when a ridge or repeated wide miss calls for it.
-        if (absolute(get(110))>26)&((rand()&1)==0):
-            d=-8
-            if floorat(tx(1)+8)+4<floorat(tx(1)-8):d=8
-            if shove(1,d):setv(MOVES+1,get(MOVES+1)-1)
-    settle()
-    target=tx(0)+((((rand()&31)-16)*(7-level))>>2)
-    if get(111):target=target-clamp(get(110)>>3,-5,5)
+def cpu_bearing():
+    # The CPU tank faces left. Elevation is measured from its barrel pivot.
+    rise=get(69)-get(68)-3
+    run=tx(1)-tx(0)
     best=99999
-    a=18+(rand()&3)
-    # Always include low trajectories, even after a high previous shot.
-    if get(TRACE_ANGLE)>=0:
-        candidate=get(TRACE_ANGLE)
-        p=get(TRACE_POWER)
-        first_launch(1,w,candidate,p)
+    angle=0
+    a=0
+    while a<=85:
+        error=absolute(rise*sine(90-a)-run*sine(a))
+        if error<best:
+            best=error
+            angle=a
+        if run*sine(a)>rise*sine(90-a):return angle
+        a=a+1
+    return angle
+def cpu_cover(home,floor):
+    x=home-10
+    end=tx(0)+10
+    rise=floor-get(68)-2
+    run=home-tx(0)
+    while x>end:
+        y=floor-7-divide((home-x)*rise,run)
+        if ground(x,y):return x
+        x=x-3
+    return -1
+def cpu_move(cover):
+    if (cover<0)|(get(MOVES+1)==0):return 0
+    if (hand_has(1,11)<0)&(absolute(get(110))<=26):return 0
+    home=tx(1)
+    floor=get(69)
+    direction=-8
+    while direction<=8:
+        x=home+direction
+        if (x<=226)&(x-tx(0)>=26):
+            y=floorat(x)
+            if absolute(y-floor)<=4:
+                obstruction=cpu_cover(x,y)
+                if (obstruction<0)|(x-obstruction>home-cover+15):
+                    if shove(1,direction):
+                        setv(69,y)
+                        setv(MOVES+1,get(MOVES+1)-1)
+                        return 1
+        direction=direction+16
+    return 0
+def cpu_effect_points(w,dx,dy,r,trigger):
+    # For payloads that change the terrain, estimate the footprint at contact.
+    # Flight, guidance, skips, tunneling and proximity triggers use the game physics.
+    if w==4:return hit_value(dx,dy,w,r)*3
+    if w==7:
+        pts=0
+        k=0
+        while k<6:
+            pts=pts+hit_value(dx,dy+rb(ART+47460+k)-4,w,rb(ART+47468+k))
+            k=k+1
+        return pts
+    if (w==15)|(w==16):
+        pts=hit_value(dx,dy,w,12)+hit_value(dx-8,dy,w,9)+hit_value(dx+8,dy,w,9)
+        if w==16:return pts*4
+        return pts*2
+    if w==21:
+        return hit_value(dx,dy,w,16)*2+hit_value(dx-10,dy,w,12)+hit_value(dx+10,dy,w,12)
+    if w==23:
+        pts=0
+        x=-36
+        while x<=36:
+            pts=pts+hit_value(dx+x,dy,w,4)
+            x=x+4
+        return pts*2
+    if w==28:
+        return hit_value(dx,dy,w,12)+hit_value(dx-12,dy-8,w,12)+hit_value(dx+12,dy-8,w,12)
+    if trigger:
+        near=clamp(38-absolute(dx)-(absolute(dy)>>1),0,38)
+        if w==14:return wbyte(w,7)
+        if w==10:return near+12
+        if w==9:return near+6
+        if w==22:return hit_value(dx,dy,w,9)+near
+        if w==30:return near+16
+    return hit_value(dx,dy,w,r)
+def cpu_utility(w,x,y,result):
+    dx=absolute(x-tx(0))
+    dy=absolute(y-get(68))
+    remaining=10-get(2)
+    cover=get(CPU_COVER)
+    if w==6:
+        value=1
+        if remaining>0:
+            value=clamp(remaining*2,0,13)
+            if absolute(get(110))>24:value=value+7
+        return value*8-clamp(dx+dy,0,260)
+    if w==32:
+        if remaining==0:return -300
+        # A moat is worth a turn when the CPU has a lead and just took a hit.
+        if (get(4)>get(3))&(get(22)>0):return 72
+        return -190
+    if result!=1:return -400-clamp(dx,0,240)
+    if (w==8)|(w==27)|(w==31):
+        if (remaining>0)&(cover>=0):
+            distance=absolute(x-cover)
+            value=18
+            if hand_has(1,11)>=0:value=value+8
+            if w==27:
+                value=value+3
+                if ground(x,y)==0:value=value-8
+            if w==8:
+                # The wedge only cuts ahead of the impact.
+                if x<cover:distance=distance+14
+                else:distance=absolute(x-cover-7)
+            return value*8-distance*12
+        middle=(tx(0)+tx(1))>>1
+        return -145-clamp(absolute(x-middle),0,240)
+    if remaining==0:return -260-clamp(dx+dy,0,240)
+    value=-60-clamp(dx+(dy>>1),0,240)
+    if (w==13)|(w==25):
+        width=9
+        if w==13:width=16
+        if (dx<=width)&(dy<12)&(get(80)==0):
+            value=34*8-(dy+dx)*6
+            if w==13:value=value-absolute(dx-7)*8
+    elif w==12:
+        # A slowly rising wall can lift a tank. Build it in an open lane.
+        value=66-absolute(x-tx(1)+31)*6
+        if (cover<0)&((get(4)>get(3))|(get(22)>0)):value=value+48
+    elif w==33:
+        # Put ricochet soil on the attacking side of the opponent's pad.
+        value=135-absolute(x-tx(0)-21)*7-dy*4
+    if absolute(x-tx(1))<15:value=value-120
+    return value
+def cpu_trial(w,a,p):
+    first_launch(1,w,a,p)
+    r=1
+    trigger=0
+    if (w!=27)&(w!=32):
+        special=(w==9)|(w==10)|(w==14)|(w==15)|(w==22)|(w==30)
         r=0
-        while r==0:r=advance(1,w)
-        dx=(get(11)>>8)-target
-        dy=(get(12)>>8)-(get(68)-4)
-        best=dx*dx+dy*dy
-        setv(8,candidate)
-        setv(9,p)
-        setv(TRACE_ANGLE,-1)
-    if (w==27)|(w==32):
-        setv(106,90)
-        return 0
-    setv(106,a)
-    setv(107,best)
-    setv(108,target)
+        while r==0:
+            r=advance(1,w)
+            if special&(r!=2):
+                x=get(11)>>8
+                y=get(12)>>8
+                if w==15:
+                    if napalm_lands(x,y):r=1
+                else:
+                    trigger=proximity(w,tx(0)-x,get(68)-4-y)
+                    if trigger:r=1
+    x=get(11)>>8
+    y=get(12)>>8
+    if wbyte(w,7)==0:return cpu_utility(w,x,y,r)
+    dx=x-tx(0)
+    dy=y-get(68)+6
+    gap=absolute(dx)+(absolute(dy)>>1)
+    score=-clamp(gap,0,340)
+    if (r!=1)|((w==11)&(get(16)==0)):return score-30
+    radius=wbyte(w,1)
+    foe=cpu_effect_points(w,dx,dy,radius,trigger)
+    own=0
+    if absolute(x-tx(1))<55:
+        own=cpu_effect_points(w,x-tx(1),y-get(69)+6,radius,0)
+    if w==16:
+        if (floorat(clamp(x-12,0,239))<y-2)&(floorat(clamp(x+12,0,239))<y-2):
+            foe=foe+(foe>>2)
+    return (foe-2*own)*8+score
+def cpu_coarse(w):
+    if w==11:return 7
+    if w==27:return 6
+    if w==32:return 1
+    if get(27)>=4:return 20
+    return 12
+def cpu_begin_trial(w,index,coarse):
+    a=0
+    p=93
+    if w==11:a=get(CPU_BEARING)+index-3
+    elif w==27:a=index*15
+    elif w==32:a=60
+    elif index<coarse:
+        if coarse==20:
+            a=8+(index>>2)*19
+            p=39+(index&3)*20
+        else:
+            row=divide(index,3)
+            a=12+row*21
+            p=45+(index-row*3)*27
+    elif index==coarse:
+        a=get(CPU_LAST_A)
+        p=get(CPU_LAST_P)
+    elif index==coarse+1:
+        a=get(CPU_LAST_A)+6
+        p=get(CPU_LAST_P)
+        if get(TRACE_ANGLE)>=0:
+            a=get(TRACE_ANGLE)
+            p=get(TRACE_POWER)
+    else:
+        pos=index-coarse-2
+        if (pos==0)|(pos==8):
+            setv(CPU_REFINE_A,get(CPU_WEAPON_A))
+            setv(CPU_REFINE_P,get(CPU_WEAPON_P))
+        a=get(CPU_REFINE_A)
+        p=get(CPU_REFINE_P)
+        if pos<8:
+            if pos>=4:pos=pos+1
+            row=divide(pos,3)
+            a=a+(row-1)*7
+            p=p+(pos-row*3-1)*10
+        elif pos==9:a=a-4
+        elif pos==10:a=a+4
+    setv(CPU_TRIAL_A,clamp(a,0,180))
+    setv(CPU_TRIAL_P,clamp(p,20,99))
+    setv(CPU_TOTAL,0)
+def cpu_launch_option(w,ray,count):
+    a=get(CPU_TRIAL_A)
+    p=get(CPU_TRIAL_P)
+    if count>1:
+        if w==26:
+            i=ray*3+1
+            a=tommy_angle(a,i)
+            p=tommy_power(p,i)
+        else:a=spread_angle(a,count,ray)
+    return cpu_trial(w,a,p)
+def cpuplan():
+    setv(CPU_LAST_A,get(8))
+    setv(CPU_LAST_P,get(9))
+    cover=cpu_cover(tx(1),get(69))
+    if cpu_move(cover):cover=cpu_cover(tx(1),get(69))
+    setv(CPU_COVER,cover)
+    setv(CPU_BEARING,cpu_bearing())
+    setv(CPU_SLOT,0)
+    setv(CPU_CANDIDATE,0)
+    setv(CPU_RAY,0)
+    setv(CPU_WEAPON_BEST,-9999)
+    setv(CPU_BEST,-9999)
+def cpu_finish_trial(w,slot,score,complete_volley):
+    candidate=get(CPU_CANDIDATE)
+    if score>get(CPU_WEAPON_BEST):
+        setv(CPU_WEAPON_BEST,score)
+        setv(CPU_WEAPON_A,get(CPU_TRIAL_A))
+        setv(CPU_WEAPON_P,get(CPU_TRIAL_P))
+    if complete_volley&(score>get(CPU_BEST)):
+        setv(CPU_BEST,score)
+        setv(109,slot)
+        setv(8,get(CPU_TRIAL_A))
+        setv(9,get(CPU_TRIAL_P))
+        setv(10,w)
+    setv(CPU_CANDIDATE,candidate+1)
+    setv(CPU_RAY,0)
 def cpu_row():
+    # Spread planning over video frames, including the individual spread rays.
+    budget=245
+    slot=get(CPU_SLOT)
+    while (slot<10)&(budget>0):
+        w=get(HAND+10+slot)
+        candidate=get(CPU_CANDIDATE)
+        coarse=0
+        limit=0
+        count=1
+        if w>=0:
+            coarse=cpu_coarse(w)
+            limit=coarse
+            if wbyte(w,0)==1:count=wbyte(w,2)
+            if w==26:count=4
+            if (w!=11)&(w!=27)&(w!=32):limit=coarse+10
+            if count>1:limit=limit+3
+        if candidate>=limit:
+            slot=slot+1
+            setv(CPU_SLOT,slot)
+            setv(CPU_CANDIDATE,0)
+            setv(CPU_WEAPON_BEST,-9999)
+        else:
+            ray=get(CPU_RAY)
+            complete_volley=(count==1)|(candidate>=coarse+10)
+            if complete_volley==0:count=1
+            if ray==0:
+                # Center shots find a firing solution first. The last three
+                # candidates compare full spreads around that solution.
+                cpu_begin_trial(w,candidate,coarse)
+            score=cpu_launch_option(w,ray,count)
+            budget=budget-get(15)-8
+            if w==11:budget=budget-get(15)*2
+            total=get(CPU_TOTAL)
+            if w==6:
+                if (ray==0)|(score>total):total=score
+            else:total=total+score
+            ray=ray+1
+            if ray==count:
+                if (w==26)&complete_volley:total=total*3
+                cpu_finish_trial(w,slot,total,complete_volley)
+            else:
+                setv(CPU_TOTAL,total)
+                setv(CPU_RAY,ray)
+    return slot>=10
+def cpu_fire():
     level=get(27)
-    a=get(106)
-    if a>84:return 0
     w=get(10)
-    target=get(108)
-    best=get(107)
-    p=42
-    while p<=99:
-        first_launch(1,w,a,p)
-        result=0
-        while result==0:result=advance(1,w)
-        dx=(get(11)>>8)-target
-        dy=(get(12)>>8)-(get(68)-4)
-        score=dx*dx+dy*dy
-        if score<best:
-            best=score
-            setv(8,a)
-            setv(9,p)
-        p=p+14-level
-    a=a+16-level
-    setv(107,best)
-    setv(106,a)
-    if a>84:
-        setv(9,clamp(get(9)+(((rand()&7)-3)*(7-level)>>1),20,99))
+    aim_error=(7-level)>>1
+    power_error=7-level
+    if w==11:
+        aim_error=(7-level)>>2
+        power_error=0
+    if aim_error:setv(8,clamp(get(8)+random_below(aim_error*2+1)-aim_error,0,180))
+    if power_error:setv(9,clamp(get(9)+random_below(power_error*2+1)-power_error,20,99))
+    if w==6:setv(129,1)
+    setv(TRACE_ANGLE,-1)
+    fire()
 def shove(who,d):
     x=tx(who)+d
     if x<14:return 0
@@ -1492,19 +1742,28 @@ def shove(who,d):
     return 1
 def first_launch(who,w,a,p):
     launch(who,a,p)
+    if w==11:
+        setv(13,get(13)*2)
+        setv(14,get(14)*2)
     setv(72,0)
     setv(73,0)
+def spread_angle(a,count,k):
+    return clamp(a+(k-(count>>1))*5,0,180)
 def muzzle(w):
     setv(100,get(11)>>8)
     setv(101,get(12)>>8)
     setv(102,5)
     spawn_particles(get(100),get(101),2,wbyte(w,6))
     launch_sfx(w)
+def tommy_angle(a,index):
+    return clamp(a+rb(ART+47488+index)-16,0,180)
+def tommy_power(p,index):
+    return clamp(p+rb(ART+47504+index)-16,20,99)
 def tommy_round(index):
     who=get(1)
-    a=get(5+who*3)+rb(ART+47488+index)-16
-    p=get(6+who*3)+rb(ART+47504+index)-16
-    launch(who,clamp(a,0,180),clamp(p,20,99))
+    a=tommy_angle(get(5+who*3),index)
+    p=tommy_power(get(6+who*3),index)
+    launch(who,a,p)
     spawn(get(11),get(12),get(13),get(14),0,0)
     muzzle(26)
 def fire():
@@ -1568,7 +1827,7 @@ def fire():
     if wbyte(w,0)==1:n=wbyte(w,2)
     k=0
     while k<n:
-        launch(who,clamp(a+(k-(n>>1))*5,0,180),p)
+        first_launch(who,w,spread_angle(a,n,k),p)
         spawn(get(11),get(12),get(13),get(14),0,0)
         if k==0:muzzle(w)
         k=k+1
@@ -1735,10 +1994,9 @@ def step(keys,hit):
             fire()
         else:
             setv(18,get(18)-1)
-            if get(18)==30:cpuplan()
-            if (get(18)<30)&(get(18)>0):cpu_row()
-            if (get(18)<25)&(get(106)>84):setv(18,0)
-            if get(18)<=0:fire()
+            if get(18)==39:cpuplan()
+            ready=cpu_row()
+            if ready&(get(18)<=24):cpu_fire()
     elif mode==3:fly()
     elif mode==4:
         setv(18,get(18)-1)
@@ -1766,7 +2024,12 @@ def step(keys,hit):
                 setv(2,get(2)+1)
                 setv(1,0)
                 if get(129):setv(129,0)
-                elif (rand()&3)==0:setv(32,clamp(get(32)+((rand()&7)-3),-25,25))
+                else:
+                    gust=2+(rand()&3)
+                    if rand()&1:gust=-gust
+                    next_wind=get(32)+gust
+                    if absolute(next_wind)>22:next_wind=get(32)-gust
+                    setv(32,next_wind)
                 if get(52)==1:setv(0,11)
                 else:setv(0,1)
     settle()
@@ -1817,12 +2080,17 @@ def hud():
         if get(32)<0:glyph(182,3,45,26,1)
         else:glyph(182,3,43,26,1)
         number(190,3,absolute(get(32)),26)
-        length=2+(absolute(get(32))>>1)
-        tip=218+length
-        if get(32)<0:tip=218-length
-        rect(clamp(tip,0,218),6,length,1,31)
-        px(tip,5,31)
-        px(tip,7,31)
+        length=3+(absolute(get(32))>>1)
+        direction=1
+        if get(32)<0:direction=-1
+        tip=218+direction*length
+        color=27
+        if absolute(get(32))>=12:color=31
+        plot_line(218,6,tip,6,color)
+        px(tip-direction,5,color)
+        px(tip-direction,7,color)
+        px(tip-2*direction,4,color)
+        px(tip-2*direction,8,color)
 def hud_gun():
     top=14
     rect(0,top,240,24,0)
@@ -1849,7 +2117,7 @@ def hud_gun():
 def mark(x,y,on):
     if on:rect(x,y+2,8,8,31)
 def title():
-    blit(EXART+3101,160,40,40,8,0)
+    blit(ART+TANK_ART+896,160,40,40,8,0)
     if rb(SRAM)==0xAA:
         label(8,50,L_BEST,25,1)
         number(40,50,load_high(),26)
@@ -2085,10 +2353,9 @@ def draw_ghost():
     ob=get(16)
     o72=get(72)
     o73=get(73)
-    launch(who,a,p)
-    setv(72,0)
-    setv(73,0)
+    first_launch(who,w,a,p)
     limit=64
+    if w==11:limit=18
     if w==6:limit=16
     i=0
     result=0
@@ -2235,10 +2502,7 @@ def draw(fresh):
         dma(CACHE,FRAME,9600)
     if fresh|(mode!=3)&(mode!=4):
         tank(0,get(5))
-        aim=get(8)
-        if mode==2:
-            if get(25)&2:aim=aim+2
-        tank(1,clamp(aim,0,180))
+        tank(1,get(8))
         hud()
         if (mode==1)|(mode==2):hud_gun()
         if (mode==3)|(mode==4):dma(FRAME,CACHE,9600)
@@ -2421,7 +2685,7 @@ def main():
         if mode==7:key=key+((get(63)&255)<<8)
         fresh=(mode!=lastmode)|(key!=previous)|get(75)
         setv(75,0)
-        redraw=fresh|(mode==2)|(mode==3)|(mode==4)|(mode==11)|(mode==12)|(get(34)>0)|(get(35)>0)
+        redraw=fresh|(mode==3)|(mode==4)|(mode==11)|(mode==12)|(get(34)>0)|(get(35)>0)
         if mode==6:setv(35,0)
         if redraw:
             draw(fresh)
