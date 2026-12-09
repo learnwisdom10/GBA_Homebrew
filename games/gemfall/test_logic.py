@@ -30,6 +30,8 @@ def rw(a):
 
 
 def rh(a):
+    if game.ART <= a < game.ART + len(ART) - 1:
+        return struct.unpack_from("<H", ART, a - game.ART)[0]
     if a < 0 or a + 2 > len(MEM):
         return 0
     return struct.unpack_from("<H", MEM, a)[0]
@@ -273,7 +275,7 @@ game.setv(game.K_QUEST_MENU, 7)
 game.update_quest(1)
 game.advance_clock(600)
 check("reading Rush's objective costs no time", game.get(game.K_MODE) == 6 and game.get(game.K_TIME) == 45)
-game.update_quest_intro(1)
+game.update_intro(1)
 game.advance_clock(660)
 check("Rush clock starts when the player confirms", game.get(game.K_MODE) == 3 and game.get(game.K_TIME) == 44)
 
@@ -282,7 +284,7 @@ game.setv(game.K_MODE, 1)
 game.setv(game.K_MENU, 5)
 game.update_help(1)
 game.update_help(1)
-check("tutorial Play starts Classic", game.get(game.K_MODE) == 3 and game.get(game.K_KIND) == 0)
+check("tutorial Play opens the Classic level brief", game.get(game.K_MODE) == 6 and game.get(game.K_KIND) == 0)
 
 
 def opening(kind, quest, frame):
@@ -298,6 +300,8 @@ check("quest seed stays reproducible", opening(3, 2, 120) == opening(3, 2, 360))
 for kind, quest in ((0, -1), (1, -1), (2, -1), (3, 0), (4, -1)):
     wipe()
     game.start_run(kind, quest)
+    if kind == 0:
+        game.update_intro(1)
     game.advance_clock(game.HINT_DELAY - 1)
     before = game.show_hint() == 0
     game.advance_clock(game.HINT_DELAY)
@@ -306,6 +310,7 @@ for kind, quest in ((0, -1), (1, -1), (2, -1), (3, 0), (4, -1)):
 
 wipe()
 game.start_run(0, -1)
+game.update_intro(1)
 game.press_a()
 game.input_play(256, 256, 0)
 check("L shows a hint even with a selected gem", game.show_hint() and not game.get(game.K_SEL))
@@ -324,6 +329,7 @@ check("queued hint appears once the board settles", game.show_hint())
 
 wipe()
 game.start_run(0, -1)
+game.update_intro(1)
 game.advance_clock(50)
 game.input_play(8, 8, 0)
 game.advance_clock(600)
@@ -347,12 +353,78 @@ check("a victory starts a timed celebration", game.get(game.K_VICTORY) > game.ge
 
 wipe()
 game.start_run(0, -1)
-for level in (2, 3):
-    game.setv(game.K_SCORE, game.get(game.K_BASE) + game.get(game.K_GOAL))
-    game.level_check()
-    check(f"Classic reaches level {level}", game.get(game.K_LEVEL) == level)
-check("Classic adds a playable ice patch on level three",
-      game.get(game.K_ICE_LEVEL) and game.count_ice() == 3 and game.has_move())
+for level in range(1, 13):
+    stage = (level - 1) % game.STAGE_COUNT
+    check(f"Classic level {level} opens a playable brief",
+          game.get(game.K_LEVEL) == level and game.get(game.K_MODE) == 6
+          and game.get(game.K_STAGE) == stage and game.has_move() and not game.analyze()
+          and game.get(game.K_GOAL) > 0 and game.classic_progress() == 0)
+    game.update_intro(1)
+    if stage == game.STAGE_ICE:
+        check(f"Classic ice level {level} requires all layers", game.get(game.K_GOAL) == game.count_ice())
+        for y in range(8):
+            for x in range(8):
+                game.setover(x, y, 0)
+    else:
+        game.setv(game.K_PROG, game.get(game.K_GOAL))
+    game.setv(game.K_MOVES, 0 if not game.timed() else -1)
+    game.setv(game.K_TIME, 0 if game.timed() else -1)
+    game.settle()
+check("meeting the goal on the final move or at time zero advances", game.get(game.K_LEVEL) == 13)
+
+def board_snapshot():
+    return tuple((game.cell(x, y), game.over(x, y)) for y in range(8) for x in range(8))
+
+
+wipe()
+game.start_run(0, -1)
+game.setv(game.K_SCORE, 740)
+game.setv(game.K_BEST_CHAIN, 4)
+game.advance_classic()
+opening_board = board_snapshot()
+opening_seed = game.get(game.K_RNG)
+game.update_intro(1)
+game.setv(game.K_MOVES, 1)
+illegal = next((x, y, x + 1, y) for y in range(8) for x in range(7) if not game.legal(x, y, x + 1, y))
+game.begin_swap(*illegal)
+for _ in range(8):
+    game.update_play(0, 0)
+check("invalid Classic swaps leave the last move available", game.get(game.K_MOVES) == 1)
+pair = tuple(game.get(k) for k in (game.K_H1X, game.K_H1Y, game.K_H2X, game.K_H2Y))
+game.begin_swap(*pair)
+for _ in range(500):
+    game.update_play(0, 0)
+    if game.get(game.K_MODE) != 3:
+        break
+check("a legal last move below the objective ends the level after it scores",
+      game.get(game.K_MODE) == 5 and game.get(game.K_REASON) == 2 and game.get(game.K_SCORE) > 740
+      and game.get(game.K_LEVEL) == 2 and not game.get(game.K_VICTORY))
+game.update_over(1)
+check("a failed Classic stage can submit a new record before the retry", game.get(game.K_MODE) == 9)
+game.update_initials(1)
+check("retry restores the level, full budget, original board, and banked score and chain",
+      game.get(game.K_LEVEL) == 2 and game.get(game.K_MODE) == 6 and game.get(game.K_MOVES) == 24
+      and game.get(game.K_SCORE) == 740 and game.get(game.K_BEST_CHAIN) == 4 and game.get(game.K_BC) > 740
+      and game.get(game.K_RNG) == opening_seed and board_snapshot() == opening_board and not game.classic_progress())
+
+wipe()
+game.start_run(0, -1)
+game.setv(game.K_LEVEL, 6)
+game.start_classic_level()
+game.advance_clock(300)
+check("the Classic timer holds during the level brief", game.get(game.K_TIME) == 105)
+game.update_intro(1)
+game.advance_clock(360)
+game.input_play(8, 8, 0)
+game.advance_clock(720)
+check("the Classic timer holds while paused", game.get(game.K_TIME) == 104)
+game.update_pause(1)
+game.advance_clock(720 + 6300)
+game.update_play(0, 0)
+check("running out of Classic time ends the level", game.get(game.K_MODE) == 5 and game.get(game.K_REASON) == 3)
+game.update_over(1)
+check("timed Classic retry resets the clock without spending time in the brief",
+      game.get(game.K_MODE) == 6 and game.get(game.K_TIME) == 105 and not game.get(game.K_SUB))
 
 wipe()
 game.start_run(1, -1)
@@ -511,6 +583,19 @@ for menu in range(7):
     game.setv(game.K_MENU, menu)
     check(f"title row {menu} fits", fits(game.draw_title, 12, 13, 231, 158))
 game.draw_play = lambda: None  # The opaque brief replaces overlapping HUD pixels.
+for level in range(1, 43):
+    game.start_run(0, -1)
+    game.setv(game.K_LEVEL, level)
+    game.start_classic_level()
+    game.setv(game.K_SCORE, 999999)
+    game.setv(game.K_PROG, game.get(game.K_GOAL) - 1)
+    game.setv(game.K_NEW, 1)
+    game.setv(game.K_NAME_PENDING, level % 2)
+    game.setv(game.K_REASON, 3 if game.timed() else 2)
+    check(f"Classic brief, HUD and results fit at level {level}",
+          fits(game.draw_classic_intro, 22, 28, 218, 132)
+          and fits(game.draw_hud, 160, 0, 239, 158)
+          and fits(game.draw_over, 24, 17, 216, 142))
 for quest in range(12):
     game.setv(game.K_QUEST_MENU, quest)
     check(f"quest picker row {quest} fits", fits(game.draw_quests, 10, 8, 230, 150))

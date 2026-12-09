@@ -28,7 +28,7 @@ LABELS = [
     "FREE 5 BUTTERFLIES", "MATCH 5 GOLD GEMS", "CREATE 2 FLAMES",
     "CREATE ONE STAR", "1200 PTS IN 45 SEC", "CLEARED", "FAILED",
     "ESCAPED", "OUT OF MOVES", "NEW BEST", "ONE MINUTE RUSH", "ENDLESS RELAX",
-    "CLIMB THE LEVELS", "SELECT A TRIAL", "A NEXT", "A PLAY", "GO", "BACK",
+    "BEAT LEVEL GOALS", "SELECT A TRIAL", "A NEXT", "A PLAY", "GO", "BACK",
     "HINT", "SHUFFLE", "X", "LV", "ICE", "GOLD", "SAVED", "MADE", "HOMEBREW",
     "SPECIALS CAN COMBINE", "PAUSED", "TOGGLE",
     "FRENZY", "EVERY MATCH POPS",
@@ -52,6 +52,12 @@ LABELS = [
     "MATCH 3 ARCADE", "RECORD", "RULES AND COMBOS", "SOUND AND HINTS",
     "MENU", "RETRY", "QUEST CLEARED", "PERSONAL BEST", "EFFECTS OFF", "SAVE", "SKIP",
     "NEXT", "PLAY",
+    "OPENING", "COLOR RUSH", "ICE CAVERN", "FORGE", "GOLD SEAM", "CASCADE DASH",
+    "BUILD SCORE WITH BIG MATCHES", "MATCH THE TARGET GEM COLOR",
+    "MATCH OR BLAST EVERY ICE TILE", "MAKE FLAMES STARS OR NOVAS",
+    "CRACK ORE THEN MATCH THE GOLD", "MAKE CHAINS OF 2 OR MORE",
+    "RED GEMS", "ORANGE GEMS", "GREEN GEMS", "BLUE GEMS", "PURPLE GEMS", "WHITE GEMS", "YELLOW GEMS",
+    "POINTS", "SPECIALS", "CASCADES", "SECONDS", "RETRY LEVEL",
 ]
 
 # Sparse pulse bass on its own hardware channel.
@@ -400,6 +406,40 @@ def quest_boards():
     return data
 
 
+CLASSIC_LEVELS = (
+    (850, 24, 10),  # Points
+    (10, 24, 12),   # Gems of one color
+    (0, 28, 38),    # All ice layers in the layout
+    (2, 24, 33),    # Specials created
+    (2, 26, 30),    # Gold collected
+    (3, 105, 8),    # Cascades, with a time limit in seconds
+)
+
+# Coordinates are row-major. A later lap changes both the pattern and its reflection.
+CLASSIC_LAYOUTS = (
+    ((18, "i"), (19, "i"), (20, "i"), (27, "i"), (35, "i")),
+    ((9, "i"), (14, "i"), (26, "i"), (29, "I"), (49, "i"), (54, "i")),
+    ((17, "i"), (21, "I"), (28, "i"), (35, "i"), (42, "I"), (46, "i")),
+    ((56, "r"), (57, "g"), (58, "g"), (59, "r"), (60, "g"), (61, "r"), (62, "g"), (63, "r")),
+    ((48, "r"), (55, "r"), (57, "g"), (58, "r"), (59, "g"), (60, "r"), (61, "g"), (62, "g")),
+    ((49, "r"), (54, "r"), (56, "g"), (57, "g"), (59, "r"), (60, "g"), (62, "g"), (63, "r")),
+)
+
+
+def classic_levels():
+    data = bytearray()
+    for goal, limit, accent in CLASSIC_LEVELS:
+        data.extend(struct.pack("<HBB", goal, limit, accent))
+    overlays = {"i": 1, "I": 2, "r": 4, "g": 5}
+    for layout in CLASSIC_LAYOUTS:
+        cells = bytearray(64)
+        for cell, overlay in layout:
+            cells[cell] = overlays[overlay]
+        data.extend(cells)
+    assert len(data) <= 0x600
+    return data
+
+
 def assets():
     b = bytearray()
 
@@ -444,6 +484,7 @@ def assets():
     put(0x3500, music)
     put(0x3600, sfx_blob())
     put(0x3800, quest_boards())
+    put(0x3A00, classic_levels())
     blob, frames = build_gems()
     put(0x4000, blob)
     put(0x8000, make_title().tobytes())
